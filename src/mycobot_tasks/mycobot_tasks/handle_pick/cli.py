@@ -421,9 +421,11 @@ def main():
       help='e / r: ... then pulled this far toward the base at that height (tried in order) '
            'before going up [m]')
     G('--relay-held-speed', type=float,
-      help='n / j / e / r: the same while holding the tray (--relay-tcp-speed scaled alike) '
+      help='n / j / e / r: the same while holding the tray '
            '[rad/s] (0.25 tried on the real arm 11-25: no less error off the path)')
-    G('--relay-tcp-speed', type=float, help='n / j: fastest finger tip / tray edge speed [m/s]')
+    G('--relay-tcp-speed', type=float, help='n / j / e / r: fastest finger tip speed, empty [m/s]')
+    G('--relay-held-tcp-speed', type=float,
+      help='n / j / e / r: fastest finger tip / tray edge speed while holding the tray [m/s]')
     G('--relay-accel', type=float,
       help='n / j: speeding up / slowing down at most this [m/s2] (smooth start and stop of '
            'every path: what is in the tray must not slide)')
@@ -446,6 +448,8 @@ def main():
     G('--relay-check-warn', type=lambda t: [float(v) for v in t.split(',')],
       help='place check: WARNING above this position [m], yaw [deg] error')
     G('--relay-check-log', help="place check: CSV file, one row per check ('' = off)")
+    G('--relay-plan-log', help="n / j / e / r: CSV file, one row per relay plan (seconds, "
+      "result, clearance used, options) ('' = off)")
     G('--relay-home', type=lambda t: [float(v) for v in t.split(',')],
       help='n / j / e / r: the home pose they end in (and go to after an error before '
            'carrying), J1..J6 [deg]; empty = the arm pose when the program started (not '

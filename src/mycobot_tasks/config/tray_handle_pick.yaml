@@ -149,7 +149,8 @@ relay_safety:
 relay_speed:
   relay_speed: 0.35           # relay 경로 관절 최고 속도, 빈손 [rad/s]
   relay_held_speed: 0.35      # 트레이를 든 구간 관절 최고 속도 [rad/s]
-  relay_tcp_speed: 0.06       # 손끝 / 트레이 모서리 최고 속도 [m/s]
+  relay_tcp_speed: 0.06       # 빈손 손끝 최고 속도 [m/s]
+  relay_held_tcp_speed: 0.06  # 트레이를 든 구간 손끝 / 트레이 모서리 최고 속도 [m/s] (11-30: relay_speed와 따로)
   relay_accel: 0.15           # 가감속 한계 [m/s2] (트레이 안 물건이 미끄러지지 않게)
   relay_lever: 0.1            # 공구 회전을 이 거리 점(트레이 모서리)의 이동으로 셈 [m]
   relay_home_speed: 0.7       # 작업 후 빈손 홈 복귀(OMPL 부분) 관절 최고 속도 [rad/s]
@@ -162,6 +163,7 @@ relay_end:
   relay_place_check: true                    # e / r / n / j: 놓은 뒤 카메라로 다시 재서 계획과의 오차 기록 (실제 로봇만)
   relay_check_warn: [0.01, 5.0]              # 그 오차가 이보다 크면 WARNING: 위치 [m], 방향 [deg]
   relay_check_log: '~/.ros/place_check.csv'  # 오차 기록 파일 ('' = 끔)
+  relay_plan_log: '~/.ros/plan_time.csv'     # 계획 시간 기록 파일: 계획 한 번에 한 줄 (시간, 결과, 쓴 여유, 옵션) ('' = 끔)
 
 # ---- D11 기준: 선반에 마커가 없으므로 D11에 서 있는 트레이의 마커를 잰 값으로 D11 자리를 정함
 d11_ref:

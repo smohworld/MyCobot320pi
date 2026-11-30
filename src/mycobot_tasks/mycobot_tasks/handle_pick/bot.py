@@ -100,12 +100,36 @@ class BotMixin:
                 break
         if len(res) < need:
             raise Stop(f'TurtleBot marker ID {a.bot_id} lost')
-        P = np.array([r['p'] for r in res])
-        p = np.median(P, axis=0)
-        yaws = np.array([r['yaw'] for r in res])
-        yaw = math.atan2(np.median(np.sin(yaws)), np.median(np.cos(yaws)))
-        tilt = float(np.median([r['tilt'] for r in res]))
-        spread = float(np.max(np.linalg.norm(P[:, :2] - p[:2], axis=1)))
+
+        def stats(res):
+            P = np.array([r['p'] for r in res])
+            p = np.median(P, axis=0)
+            yaws = np.array([r['yaw'] for r in res])
+            yaw = math.atan2(np.median(np.sin(yaws)), np.median(np.cos(yaws)))
+            tilt = float(np.median([r['tilt'] for r in res]))
+            spread = float(np.max(np.linalg.norm(P[:, :2] - p[:2], axis=1)))
+            return p, yaw, tilt, spread
+
+        p, yaw, tilt, spread = stats(res)
+        if tilt > a.max_tilt and a.go:
+            # one marker's plane reads a few deg off (real ID0 1.8-8.1 deg, 11-30 14:19 just
+            # over 10 -> Stop, the next run fine): look again from straight above it once
+            self.say(f'TurtleBot marker reads tilted {tilt:.1f} deg (> --max-tilt): camera '
+                     'straight above it, measuring again')
+            try:
+                rb = self.region('bot')
+                self.look_over(p[0], p[1], p[2], 'above the TurtleBot marker (tilt)',
+                               oblique=False, view=self.view_height(rb) if rb else None)
+            except Stop as e:
+                if 'no look-down pose' not in str(e):
+                    raise
+                self.say('TurtleBot marker: no straight-down view there, measuring from here')
+            res = self.bot_frames(a.frames)
+            if len(res) < need:
+                raise Stop(f'TurtleBot marker ID {a.bot_id} lost ({len(res)} of {a.frames} '
+                           'frames)')
+            p, yaw, tilt, spread = stats(res)
+            self.say(f'TurtleBot marker again: tilt {tilt:.1f} deg')
         if spread > 2 * a.max_spread:
             raise Stop(f'TurtleBot marker not stable ({spread * 1000:.1f} mm spread): moving?')
         if tilt > a.max_tilt:

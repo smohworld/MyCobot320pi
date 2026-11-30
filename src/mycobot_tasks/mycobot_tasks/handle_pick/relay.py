@@ -19,6 +19,7 @@ import heapq
 import math
 import os
 import shlex
+import sys
 import time
 
 import numpy as np
@@ -60,6 +61,33 @@ def seg(a, b, step=0.005):
     a, b = np.asarray(a, float), np.asarray(b, float)
     n = max(1, int(math.ceil(float(np.linalg.norm(b - a)) / step)))
     return [a + (b - a) * t for t in np.linspace(0, 1, n + 1)[1:]]
+
+
+def _plan_logged(name):
+    """Decorator: one --relay-plan-log CSV row per top-level relay plan (nested plans, e.g.
+    relay_plan_b inside relay_plan_desk, are part of the outer row): time, mode, which plan,
+    ok / fail / timeout, seconds, the clearance used, the run options."""
+    def deco(fn):
+        def wrap(self, *args, **kw):
+            depth = getattr(self, '_rl_plan_depth', 0)
+            self._rl_plan_depth = depth + 1
+            if depth == 0:
+                self._rl_pad_used = None
+            t0, res, err = time.monotonic(), 'ok', ''
+            try:
+                return fn(self, *args, **kw)
+            except BaseException as e:
+                res = 'timeout' if isinstance(e, PlanTimeout) else \
+                    ('fail' if isinstance(e, (Stop, RelayFail)) else type(e).__name__)
+                err = (str(e).splitlines() or [''])[0][:200]
+                raise
+            finally:
+                self._rl_plan_depth = depth
+                if depth == 0:
+                    self._plan_log_row(name, time.monotonic() - t0, res, err)
+        wrap.__name__, wrap.__doc__ = fn.__name__, fn.__doc__
+        return wrap
+    return deco
 
 
 class PlanTimeout(Stop):
@@ -1388,20 +1416,27 @@ class RelayMixin:
     def _times(self, pts, held=False, fast=False):
         """Durations of the steps between joint points pts: smooth start / stop along the
         path. Path metric per step = finger tip travel + tool rotation x --relay-lever (a
-        tray edge); speed <= --relay-tcp-speed and every joint <= --relay-speed, speeding
+        tray edge); speed <= --relay-tcp-speed and every joint <= --relay-speed (holding:
+        --relay-held-tcp-speed / --relay-held-speed), speeding
         up / slowing down at <= --relay-accel (forward / backward pass), 0 at both ends.
         fast: the empty way home after the hand-over (--relay-home-speed /
         --relay-home-tcp-speed, the accel scaled like the tip speed)."""
         a = self.args
-        # holding the tray: --relay-held-speed (default = the empty speed: on the real arm
-        # 0.25 did not lower the error off the path, 1.20 vs 1.22 deg, mostly J2), the
-        # finger tip limit scaled alike
-        js = a.relay_held_speed if held else a.relay_speed
-        ts = a.relay_tcp_speed * (js / a.relay_speed if a.relay_speed > 0 else 1.0)
+        # holding the tray: --relay-held-speed / --relay-held-tcp-speed, own values (11-30:
+        # the tip limit used to be scaled by held/empty joint speed, so --relay-speed 0.5
+        # slowed the held tip to 0.042 m/s); on the real arm 0.25 rad/s held did not lower
+        # the error off the path, 1.20 vs 1.22 deg, mostly J2
+        if held:
+            js, ts = a.relay_held_speed, a.relay_held_tcp_speed
+        else:
+            js, ts = a.relay_speed, a.relay_tcp_speed
         acc = a.relay_accel
         if fast and not held:
+            # accel scaled like the tip speed, from the held tip speed (a faster empty
+            # --relay-tcp-speed must not lower the home accel)
             js, ts = a.relay_home_speed, a.relay_home_tcp_speed
-            acc = a.relay_accel * (ts / a.relay_tcp_speed if a.relay_tcp_speed > 0 else 1.0)
+            acc = a.relay_accel * (ts / a.relay_held_tcp_speed
+                                   if a.relay_held_tcp_speed > 0 else 1.0)
         T = [self._rl_arm.fk(q) for q in pts]
         n = len(pts) - 1
         if n < 1:
@@ -1764,12 +1799,38 @@ class RelayMixin:
             dl.__exit__(None, None, None)
         raise err
 
+    def _plan_log_row(self, name, sec, res, err):
+        """Append one row to --relay-plan-log ('' = off); never fails the plan."""
+        a = self.args
+        path = os.path.expanduser(getattr(a, 'relay_plan_log', '') or '')
+        if not path:
+            return
+        try:
+            import csv
+            new = not os.path.exists(path)
+            with open(path, 'a', newline='') as f:
+                w = csv.writer(f)
+                if new:
+                    w.writerow(['time', 'mode', 'plan', 'result', 'plan_s', 'pad_mm',
+                                'base_pad_mm', 'conn', 'error', 'argv'])
+                pad = getattr(self, '_rl_pad_used', None)
+                w.writerow([time.strftime('%Y-%m-%d %H:%M:%S'), getattr(self, 'track_mode', ''),
+                            name, res, f'{sec:.1f}',
+                            '' if pad is None or res != 'ok' else f'{pad * 1000:.0f}',
+                            f'{float(getattr(a, "relay_base_pad", 0.0) or 0.0) * 1000:.0f}',
+                            getattr(self, 'conn', '') or '', err,
+                            ' '.join(shlex.quote(v) for v in sys.argv[1:])])
+        except OSError as e:
+            self.say(f'plan log {path}: {e}')
+
     def relay_plan_a(self, d11):
         return self._with_pads(lambda: self._relay_plan_a_once(d11), 'D11 -> desk')
 
+    @_plan_logged('desk -> TurtleBot')
     def relay_plan_b(self, A, bot, q_from):
         return self._with_pads(lambda: self._relay_plan_b_once(A, bot, q_from), 'desk -> TurtleBot')
 
+    @_plan_logged('whole way')
     def relay_plan(self, d11, bot):
         return self._with_pads(lambda: self._relay_plan_once(d11, bot), 'D11 <-> TurtleBot')
 
@@ -1809,6 +1870,7 @@ class RelayMixin:
                  f'({A["spot"][0]:+.2f}, {A["spot"][1]:+.2f})')
         return A
 
+    @_plan_logged('desk -> D11')
     def relay_plan_a_desk(self, d11, desk):
         """j part 2: D11 <-> the tray as measured on the desk (desk = dict(h, lr)), the
         planned D11 pose d11. -> A (plan_leg_a; run backwards by the caller) or Stop."""
@@ -1912,6 +1974,7 @@ class RelayMixin:
                     out.append((rank, len(out), dict(h=np.array([s[0], s[1], z]), lr=th - off)))
         return [d for *_, d in sorted(out, key=lambda t: (t[0], t[1]))]
 
+    @_plan_logged('desk <-> TurtleBot')
     def relay_plan_desk(self, bot, q_from, desk=None):
         """Desk <-> TurtleBot only (plan_leg_b): desk = the tray on the desk, or None: the
         poses of relay_desk_cands tried (at most --relay-max-spots). q_from: the arm now.
