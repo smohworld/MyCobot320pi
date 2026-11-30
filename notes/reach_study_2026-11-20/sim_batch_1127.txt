@@ -109,3 +109,45 @@ B06_1639 j: OK  165 s spot (-0.20, +0.04) plan 33+ s pad 5/ dense OK perturb 2 o
 ### d11 error -0.005,0,0,0
 B06_1639 n: OK  300 s spot (-0.20, +0.04) plan 18+ s pad 5/ dense OK perturb 3 ok, HIT in 1 deg desk -> TurtleBot lift off the desk: 1 of 51 poses, [('desk', 'relay_tray')]
 B06_1639 j: OK  331 s spot (-0.20, +0.04) plan 34+ s pad 5/ dense OK perturb 3 ok, HIT in 1 deg TurtleBot -> desk put down on the desk: 1 of 51 poses, [('desk', 'relay_tray')]
+### n/j B01-B12, lazy A* grid + late box yaws skipped in the quick pass, PERTURB 0.5,1.0, 2026-11-30
+B01_1439 n: OK  221 s spot (-0.20, +0.04) plan 16+ s pad 5/ dense OK perturb 3 ok, HIT in 1 deg desk -> TurtleBot lift off the desk: 1 of 51 poses, [('desk', 'relay_tray')]
+B01_1439 j: OK  350 s spot (-0.20, +0.04) plan 36+ s pad 5/ dense OK perturb 3 ok, HIT in 1 deg TurtleBot -> desk put down on the desk: 1 of 51 poses, [('desk', 'relay_tray')]
+B02_1447 n: OK  172 s spot (-0.20, +0.04) plan 17+ s pad 5/ dense OK perturb 3 ok, HIT in 1 deg desk -> TurtleBot lift off the desk: 1 of 51 poses, [('desk', 'relay_tray')]
+B02_1447 j: OK  169 s spot (-0.20, +0.04) plan 17+ s pad 5/ dense OK perturb 3 ok, HIT in 1 deg TurtleBot -> desk put down on the desk: 1 of 51 poses, [('desk', 'relay_tray')]
+B03_1457 n: OK  206 s spot (-0.20, +0.04) plan 50+ s pad 5/ dense OK perturb 3 ok, HIT in 1 deg desk -> TurtleBot lift off the desk: 1 of 51 poses, [('desk', 'relay_tray')]
+B03_1457 j: OK  188 s spot (-0.20, +0.04) plan 36+ s pad 5/ dense OK perturb 3 ok, HIT in 1 deg TurtleBot -> desk put down on the desk: 1 of 51 poses, [('desk', 'relay_tray')]
+B04_1510 n: OK  155 s spot (-0.20, +0.04) plan 11+ s pad 5/ dense OK perturb 3 ok, HIT in 1 deg desk -> TurtleBot lift off the desk: 1 of 51 poses, [('desk', 'relay_tray')]
+B04_1510 j: OK  152 s spot (-0.20, +0.04) plan 11+ s pad 5/ dense OK perturb 3 ok, HIT in 1 deg TurtleBot -> desk put down on the desk: 1 of 51 poses, [('desk', 'relay_tray')]
+B05_1535 n: OK  157 s spot (-0.20, +0.04) plan 10+ s pad 5/ dense OK perturb 3 ok, HIT in 1 deg desk -> TurtleBot lift off the desk: 1 of 51 poses, [('desk', 'relay_tray')]
+B05_1535 j: OK  154 s spot (-0.20, +0.04) plan 11+ s pad 5/ dense OK perturb 3 ok, HIT in 1 deg TurtleBot -> desk put down on the desk: 1 of 51 poses, [('desk', 'relay_tray')]
+B06_1639 n: OK  156 s spot (-0.20, +0.04) plan 10+ s pad 5/ dense OK perturb 3 ok, HIT in 1 deg desk -> TurtleBot lift off the desk: 1 of 51 poses, [('desk', 'relay_tray')]
+B06_1639 j: OK  147 s spot (-0.20, +0.04) plan 10+ s pad 5/ dense OK perturb 3 ok, HIT in 1 deg TurtleBot -> desk put down on the desk: 1 of 51 poses, [('desk', 'relay_tray')]
+B07_1721 n: OK  218 s spot (-0.20, +0.04) plan 15+ s pad 5/ dense OK perturb 3 ok, HIT in 1 deg desk -> TurtleBot lift off the desk: 1 of 51 poses, [('desk', 'relay_tray')]
+B07_1721 j: OK  350 s spot (-0.20, +0.04) plan 34+ s pad 5/ dense OK perturb 3 ok, HIT in 1 deg TurtleBot -> desk put down on the desk: 1 of 51 poses, [('desk', 'relay_tray')]
+B08_1726 n: OK  166 s spot (-0.20, +0.04) plan 15+ s pad 5/ dense OK perturb 3 ok, HIT in 1 deg desk -> TurtleBot lift off the desk: 1 of 51 poses, [('desk', 'relay_tray')]
+B08_1726 j: OK  163 s spot (-0.20, +0.04) plan 15+ s pad 5/ dense OK perturb 3 ok, HIT in 1 deg TurtleBot -> desk put down on the desk: 1 of 51 poses, [('desk', 'relay_tray')]
+B09_1732 n: OK  167 s spot (-0.20, +0.04) plan 16+ s pad 5/ dense OK perturb 3 ok, HIT in 1 deg desk -> TurtleBot lift off the desk: 1 of 51 poses, [('desk', 'relay_tray')]
+B09_1732 j: OK  163 s spot (-0.20, +0.04) plan 16+ s pad 5/ dense OK perturb 3 ok, HIT in 1 deg TurtleBot -> desk put down on the desk: 1 of 51 poses, [('desk', 'relay_tray')]
+B10_0928 n: OK  154 s spot (-0.20, +0.04) plan 11+ s pad 5/ dense OK perturb 2 ok, HIT in 0.5 deg desk -> TurtleBot; 1 deg desk -> TurtleBot lower tilted, straighten, into the box: 10 of 236 poses, [('link4', 'robot_mount')] / empty hand up: 9 of 37 poses, [('l
+B10_0928 j: OK  153 s spot (-0.20, +0.04) plan 11+ s pad 5/ dense OK perturb 2 ok, HIT in 0.5 deg TurtleBot -> desk; 1 deg TurtleBot -> desk down to the handle in the box: 9 of 34 poses, [('link4', 'robot_mount')] / lift out of the box, tilt, up: 10 of 236 pose
+B11_0930 n: OK  155 s spot (-0.20, +0.04) plan 12+ s pad 5/ dense OK perturb 3 ok, HIT in 1 deg desk -> TurtleBot lift off the desk: 1 of 51 poses, [('desk', 'relay_tray')]
+B11_0930 j: OK  162 s spot (-0.20, +0.04) plan 12+ s pad 5/ dense OK perturb 3 ok, HIT in 1 deg TurtleBot -> desk put down on the desk: 1 of 51 poses, [('desk', 'relay_tray')]
+B12_0933 n: OK  159 s spot (-0.20, +0.04) plan 12+ s pad 5/ dense OK perturb 3 ok, HIT in 1 deg desk -> TurtleBot lift off the desk: 1 of 51 poses, [('desk', 'relay_tray')]
+B12_0933 j: OK  156 s spot (-0.20, +0.04) plan 12+ s pad 5/ dense OK perturb 3 ok, HIT in 1 deg TurtleBot -> desk put down on the desk: 1 of 51 poses, [('desk', 'relay_tray')]
+### e/r plan time A/B (no shelf scene, PERTURB 0.5), 2026-11-30: new = lazy + late yaws, old = --relay-box-yaw-late= --relay-grid-lazy=false
+ernew_B02_1447_e: plan 3 s, capped tries 0
+ernew_B02_1447_r: plan 3 s, capped tries 0
+ernew_B04_1510_e: plan 1 s, capped tries 0
+ernew_B04_1510_r: plan 1 s, capped tries 0
+ernew_B07_1721_e: plan 5 s, capped tries 0
+ernew_B07_1721_r: plan 5 s, capped tries 0
+ernew_B12_0933_e: plan 2 s, capped tries 0
+ernew_B12_0933_r: plan 2 s, capped tries 0
+erold_B02_1447_e: plan 5 s, capped tries 0
+erold_B02_1447_r: plan 5 s, capped tries 0
+erold_B04_1510_e: plan 8 s, capped tries 1
+erold_B04_1510_r: plan 8 s, capped tries 1
+erold_B07_1721_e: plan 9 s, capped tries 0
+erold_B07_1721_r: plan 9 s, capped tries 0
+erold_B12_0933_e: plan 10 s, capped tries 1
+erold_B12_0933_r: plan 10 s, capped tries 1

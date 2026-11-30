@@ -40,7 +40,7 @@ for (x, y) in pts:
         if (x, y, yaw) in done:
             continue
         t0 = time.time()
-        cmd = ['ros2', 'run', 'mycobot_tasks', 'tray_handle_pick', '--tray-type', 'test',
+        cmd = ['ros2', 'run', 'mycobot_tasks', 'tray_handle_pick',
                '--layout-poses', '--auto', '--no-show', '--do', a.do,
                f'--relay-desk={x},{y},{yaw}'] + a.extra.split()
         try:

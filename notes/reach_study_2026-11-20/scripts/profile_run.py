@@ -4,7 +4,7 @@
 # dense check (relay_verify); exclusive times (a chain's own time without its IK / collision
 # calls). After every relay plan (n part 1 / 2, j, e, r) one block "PROFILE ..." is printed.
 # Same arguments as tray_handle_pick (simulation or real robot):
-#   python3 profile_run.py --tray-type test --layout-poses --scene-args=--layout --do deskbot --no-show
+#   python3 profile_run.py --layout-poses --scene-args=--layout --do deskbot --no-show
 import collections, sys, time
 from mycobot_tasks.handle_pick import relay as R
 

@@ -9,9 +9,9 @@
 
 | 항목 | 내용 |
 |---|---|
-| 트레이 종류 | 지금 실물은 **테스트 트레이** → 항상 `--tray-type test` (16×10 cm, 손잡이는 10 cm 변 방향). 선반 트레이(15×10)는 옵션 없이(기본값) |
+| 트레이 종류 | 선반 트레이(15×10 cm, 손잡이 윗면 78 mm)만 씀. 11-30 테스트 트레이 옵션 `--tray-type` 삭제 |
 | 장면 기본값 | 책상 = layout 값(edge_y −0.506), **선반 없음**, 베이스 뒤 Pi 포트 케이블(랜/파워) 포함 |
-| n / j | **실물에서 아직 금지.** 시뮬에서 `--relay-pull-r 0.20` + 선반 트레이 상자 방향 0°로 다시 확인한 뒤 실물 |
+| n / j | 시뮬 확인 끝(11-30: B01~B12 24건, 포크 +-10 mm, D11 +-5 mm). 선반 완성 후 실물: 먼저 `--go` 없이 계획만, 그다음 지켜보며 n 1회 |
 | 코드 바꾼 뒤 | `tray_handle_pick`은 다시 켜야 반영. 드라이버 / RViz 설정은 launch를 다시 켜야 반영 |
 | 시뮬과 실물 동시에 | 같은 PC에서 둘 다 돌리면 섞임 → 시뮬 쪽 **모든 터미널**에서 `export ROS_DOMAIN_ID=77` 먼저 |
 | 빌드 | `cd ~/final_project_ws && colcon build --packages-select mycobot_tasks && source install/setup.bash` |
@@ -34,10 +34,10 @@ ros2 launch mycobot_calibration handeye.launch.py connection:=socket ip:=10.42.0
   scene_args:="--layout $HOME/.ros/layout_noshelf.yaml"
 ```
 
-### 1-2. e / r (테스트 트레이, 선반 없음)
+### 1-2. e / r (선반 없음)
 ```bash
-ros2 run mycobot_tasks tray_handle_pick --go --real --tray-type test            # 단계 모드 (Enter로 진행)
-ros2 run mycobot_tasks tray_handle_pick --go --real --tray-type test --auto     # 자동
+ros2 run mycobot_tasks tray_handle_pick --go --real            # 단계 모드 (Enter로 진행)
+ros2 run mycobot_tasks tray_handle_pick --go --real --auto     # 자동
 ```
 - 책상 자리: 기본 (−200, −140) → 없으면 (−120, −220)을 봄. r은 (−200, −140)에 놓음.
 - **RViz에서 책상 위치/방향 정하기**: 툴바 **2D Goal Pose** → 책상 위 클릭 후 끌기
@@ -51,10 +51,9 @@ ros2 run mycobot_tasks tray_handle_pick --go --real --tray-type test --auto     
 ### 1-3. n / j (선반 트레이, 선반 장면) — 시뮬 확인 후에만
 ```bash
 # launch는 1-1의 "선반 장면 포함"
-ros2 run mycobot_tasks tray_handle_pick --go --real --scene-args=--layout --relay-pull-r 0.20
-# 테스트 트레이로 선반을 쓸 때만 --tray-type test 추가
+ros2 run mycobot_tasks tray_handle_pick --go --real --scene-args=--layout
 ```
-- `--relay-pull-r 0.20`: 선반에서 꺼낸 트레이를 베이스 쪽으로 당기는 반지름. 기본 0.16은 베이스까지 3~4 mm라 위험.
+- `relay_pull_r`(선반에서 꺼낸 트레이를 베이스 쪽으로 당기는 반지름)은 기본값 0.20 (11-27; 예전 0.16은 베이스까지 3~4 mm).
 
 ### 1-4. 드라이버 설정 (실행 중 변경, 다음 이동부터 적용)
 ```bash
@@ -92,14 +91,14 @@ ros2 run mycobot_tasks layout --file $HOME/.ros/layout_noshelf.yaml --tray-heigh
 ### 2-2. e / r (시뮬)
 ```bash
 # 창에서 e / r (트레이·버거 위치 = layout 파일, 카메라 없이)
-ros2 run mycobot_tasks tray_handle_pick --tray-type test --layout-poses --go
+ros2 run mycobot_tasks tray_handle_pick --layout-poses --go
 
 # 계획만 (움직이지 않음, 바로 종료)
-ros2 run mycobot_tasks tray_handle_pick --tray-type test --layout-poses --auto --no-show --do deskbot   # e
-ros2 run mycobot_tasks tray_handle_pick --tray-type test --layout-poses --auto --no-show --do botdesk   # r
+ros2 run mycobot_tasks tray_handle_pick --layout-poses --auto --no-show --do deskbot   # e
+ros2 run mycobot_tasks tray_handle_pick --layout-poses --auto --no-show --do botdesk   # r
 
 # 책상 위 트레이 위치/방향을 직접 (x, y [m], L->R [deg])
-ros2 run mycobot_tasks tray_handle_pick --tray-type test --layout-poses --auto --no-show --do deskbot \
+ros2 run mycobot_tasks tray_handle_pick --layout-poses --auto --no-show --do deskbot \
   --relay-desk=-0.217,-0.187,-174
 ```
 - `--scene-args=--layout`을 붙이면 선반이 장면에 들어감 (e / r 경로가 막힐 수 있음).
@@ -107,9 +106,9 @@ ros2 run mycobot_tasks tray_handle_pick --tray-type test --layout-poses --auto -
 ### 2-3. n / j (시뮬, 선반 장면)
 ```bash
 ros2 launch mycobot_calibration handeye.launch.py sim:=true            # 선반 있는 launch
-ros2 run mycobot_tasks tray_handle_pick --layout-poses --scene-args=--layout --relay-pull-r 0.20 --go
+ros2 run mycobot_tasks tray_handle_pick --layout-poses --scene-args=--layout --go
 # 계획만
-ros2 run mycobot_tasks tray_handle_pick --layout-poses --scene-args=--layout --relay-pull-r 0.20 \
+ros2 run mycobot_tasks tray_handle_pick --layout-poses --scene-args=--layout \
   --auto --no-show --do d11bot      # n   (j = --do botd11)
 ```
 
@@ -135,7 +134,7 @@ tail -100 ~/.ros/tray_handle_pick.log
 ```bash
 cd ~/final_project_ws
 # 트레이를 든 경로마다 베이스(base / link1 / robot_mount)까지 최소 간격
-python3 notes/reach_study_2026-11-20/scripts/basegap_run.py --tray-type test --layout-poses --auto --no-show --do deskbot
+python3 notes/reach_study_2026-11-20/scripts/basegap_run.py --layout-poses --auto --no-show --do deskbot
 # 책상 위치 x 방향별 e(또는 r) 계획 지도 (45 s 넘으면 실패로 침)
 python3 notes/reach_study_2026-11-20/scripts/deskcover.py /tmp/cover.csv --do deskbot \
   --step 0.05 --x=-0.35,0.05 --y=-0.35,0.10 --r 0.15,0.33 --yaws 0,60,120 --timeout 45
