@@ -605,6 +605,10 @@ class RelayMixin:
 
         def h(v):
             return min((math.dist(v, g) for g in left), default=0.0)
+        if getattr(a, 'relay_grid_lazy', False):
+            yield from self._grid_lazy(S, qS, yaw, goals, nodes, left, done, h, label, cap,
+                                       rack_w)
+            return
         best, qof, par, eq, pq = {S: 0.0}, {S: qS}, {}, {}, [(h(S), S)]
         while pq and left:
             self._check()
@@ -652,6 +656,82 @@ class RelayMixin:
                         continue
                 best[v], qof[v], par[v], eq[v] = d + dv, qq, u, e
                 heapq.heappush(pq, (best[v] + h(v), v))
+        print(f'  relay {label}: grid {len(done)} points settled, '
+              f'{len(left)}/{len(goals)} goals not reached', flush=True)
+
+    def _grid_edge(self, u, v, qu, yaw):
+        """One carry grid edge u -> v (tray held, tilted): IK every 5 mm from qu (no joint
+        step over --max-step-jump) and every point collision checked. -> joint points or
+        None."""
+        a, z = self.args, self.args.relay_carry_z
+        qq, e = qu, []
+        for p in seg([u[0], u[1], z], [v[0], v[1], z]):
+            qn = self._ik_t(p, yaw, qq)
+            if qn is None or math.degrees(float(np.max(np.abs(qn - qq)))) > a.max_step_jump:
+                return None
+            e.append(qn)
+            qq = qn
+        # every point of the edge (5 mm apart), not only its end: between two clear grid
+        # points the tray edge can still graze the arm base (dense check)
+        if any(self._contacts(qe) for qe in e[::-1]):
+            return None
+        return e
+
+    def _grid_lazy(self, S, qS, yaw, goals, nodes, left, done, h, label, cap, rack_w):
+        """_grid_run with lazy edge checks (--relay-grid-lazy, 11-30): a neighbour goes into
+        the queue at its straight length, its IK + collision check (_grid_edge) runs only
+        when it comes out of the queue (before: every edge of every settled point, most of
+        them never used; ~85 % of the plan time). A failed edge is dropped (the other ways
+        into that point stay queued); the rack cost, known only after the IK, can only make
+        an edge dearer: it goes back into the queue at its real cost. The same smallest
+        cost as before; between ways of equal cost the one found first. Every edge on the
+        path is checked exactly as before."""
+        import itertools
+        cnt = itertools.count()
+        best, qof, par, eq = {}, {}, {}, {}
+        # (f, g, v, tie, u, checked edge or None, joints at v)
+        pq = [(h(S), 0.0, S, next(cnt), None, [], qS)]
+        while pq and left:
+            self._check()
+            _, g, v, _, u, e, qv = heapq.heappop(pq)
+            if v in done:
+                continue
+            if u is not None and qv is None:              # not checked yet
+                e = self._grid_edge(u, v, qof[u], yaw)
+                if e is None:
+                    continue
+                qv = e[-1]
+                if rack_w:
+                    g2 = best[u] + math.dist(u, v) * (1.0 + rack_w * self._rack_pen(qv))
+                    if g2 > g + 1e-12:                    # dearer than queued: back in
+                        heapq.heappush(pq, (g2 + h(v), g2, v, next(cnt), u, e, qv))
+                        continue
+            done.add(v)
+            best[v], qof[v] = g, qv
+            if u is not None:
+                par[v], eq[v] = u, e
+            if cap and len(done) > cap and v not in left:
+                print(f'  relay {label}: grid capped at {cap} points (quick pass), next', flush=True)
+                self._rl_grid_capped = True
+                return
+            if v in left:
+                left.discard(v)
+                path, w = [], v
+                while w != S:
+                    path = eq[w] + path
+                    w = par[w]
+                print(f'  relay {label}: grid {len(done)} points settled -> goal '
+                      f'({v[0]:+.2f}, {v[1]:+.2f})', flush=True)
+                yield v, path
+                if not left:
+                    return
+                pq = [(t[1] + h(t[2]),) + t[1:] for t in pq]   # nearest goal changed
+                heapq.heapify(pq)
+            for w in nodes:
+                dw = math.dist(v, w)
+                if w in done or dw > 0.03 or dw < 1e-9:
+                    continue
+                heapq.heappush(pq, (g + dw + h(w), g + dw, w, next(cnt), v, None, None))
         print(f'  relay {label}: grid {len(done)} points settled, '
               f'{len(left)}/{len(goals)} goals not reached', flush=True)
 
@@ -950,6 +1030,8 @@ class RelayMixin:
                 for yb in sorted(self._yaws(bot['lr']),
                                  key=lambda y: (self._box_yaw_late(y),
                                                 abs(math.remainder(y - yg, 2 * math.pi)))):
+                    if quick and self._box_yaw_late(yb):
+                        continue                     # late yaws: the full (last) pass only
                     d = math.remainder(yb - yg, 2 * math.pi)
                     tb = f'{tag}, box tool yaw {math.degrees(yb):.0f}'
                     yb = yg + d
@@ -1623,7 +1705,8 @@ class RelayMixin:
                 getattr(a, 'relay_rack_cost_w', 0.0),
                 a.grasp_depth, a.place_drop,
                 a.tray_height, a.approach_above, tuple(a.relay_spots_bot or ()),
-                tuple(getattr(a, 'relay_box_yaw_late', None) or ()))
+                tuple(getattr(a, 'relay_box_yaw_late', None) or ()),
+                bool(getattr(a, 'relay_grid_lazy', False)))
 
     def _with_pads(self, plan, label):
         """plan() with the held tray grown by each --relay-plan-pad value in turn (the most

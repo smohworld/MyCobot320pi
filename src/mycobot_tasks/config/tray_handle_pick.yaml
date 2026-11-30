@@ -1,11 +1,10 @@
 # tray_handle_pick 기본 설정 (n / j / e / r, d, s)
 #   명령줄이 항상 우선: 키 이름의 _ 를 - 로 바꾼 옵션 (예: --relay-speed 0.3)
 #   다른 파일로 일부만 바꾸기: --config 내파일.yaml (같은 구역 이름 아래 바꿀 키만)
-#   적용 순서: 이 파일 < tray_types 프리셋 < --config 파일 < 명령줄
+#   적용 순서: 이 파일 < --config 파일 < 명령줄
 
-# ---- 트레이 치수 / 잡는 높이 (--tray-type 프리셋이 덮어씀: tray_types)
+# ---- 트레이 치수 / 잡는 높이 (선반 트레이, 가이드 부품 E: 몸체 150 x 100 x 56, 손잡이 바 91 mm는 10 cm 변 방향) (11-30: 테스트 트레이 프리셋 --tray-type 삭제)
 tray:
-  tray_type: shelf                # 트레이 종류 (아래 tray_types의 이름)
   tray_height: 0.078              # 트레이 바닥 -> 손잡이 윗면(마커 면) [m] (선반 트레이 실측 78 mm, 11-27)
   tray_height_tol: 0.015          # 잰 손잡이 높이가 이만큼 넘게 다르면 경고 [m]
   relay_tray: [0.15, 0.1, 0.056]  # 충돌 계산용 트레이 몸체: 손가락 닫는 방향, 손잡이 방향, 높이 [m]
@@ -20,7 +19,7 @@ markers:
   marker_size: 0.0225     # 마커 검은 부분 한 변 [m]
   gap: 0.024              # 두 마커 타일 안쪽 모서리 사이 (손잡이 길이) [m]; 0 = 간격 검사 안 함
   tile_size: 0.03         # 흰 여백 포함 마커 타일 한 변 [m]
-  spacing: 0.0            # 마커 중심 간격 직접 지정 [m] (0 = gap + tile_size). tray_types 프리셋이 덮어씀 (선반 0.057 / 테스트 0.054)
+  spacing: 0.057          # 마커 중심 간격 직접 지정 [m] (0 = gap + tile_size) (선반 트레이 57 mm, user 11-27 자로 잼; 실물 L-R 56.5~56.9 mm)
   max_spacing_err: 0.004  # 마커 간격 오차 한계 [m]
   max_tilt: 10.0          # 마커 면 기울기 한계 [deg]
 
@@ -133,6 +132,7 @@ relay_plan:
 # ---- relay 안전 여유 (충돌 검사)
 relay_safety:
   relay_plan_pad: [0.005, 0.003]       # 든 트레이를 사방으로 키워 계획: 큰 값부터 차례로 시도 [m] (11-27: 0 mm 뺌, 실물에서 쓰인 적 없음)
+  relay_grid_lazy: true               # 운반 격자 탐색: 변(5 mm마다 IK + 충돌 검사)을 실제로 쓸 차례에만 계산 (lazy A*, 같은 최소 비용, 계획 시간의 ~85 %가 여기) (false = 예전처럼 모든 변 미리 계산)
   relay_box_yaw_late: [-30, 60]        # 책상 -> 버거: 상자 쪽 손목 방향이 이 범위 [deg, base 기준]면 다른 방향 먼저 시도 (11-30: 실물 50회·시뮬 20회 모두 실패, 한 번에 약 16 s 낭비) ([] = 예전처럼 덜 돌리는 쪽 먼저)
   relay_reuse_tol: [0.002, 1.0]        # n / j: 책상에 놓은 트레이를 다시 잰 값이 계획에서 이 안이면 처음 계획(전 구간)을 그대로 이어서 실행, 넘으면 2단계만 다시 계획: 위치 [m], 방향 [deg] ([] = 항상 다시 계획) (11-27 실물 책상 오차 1.9-2.7 mm)
   relay_pad_share: [0.7]               # 계획 시간(relay_plan_timeout)을 여유 값마다 나눔: 5 mm 시도가 70 %, 3 mm가 나머지 ([1.0] = 예전처럼 하나의 제한; 11-27 5 mm가 120 s를 다 써 3 mm 못 해봄)
@@ -158,7 +158,7 @@ relay_speed:
 # ---- relay 끝난 뒤
 relay_end:
   relay_end: home  # 끝나면 home (홈 + 그리퍼 닫기) / stay (그 자리)
-  relay_home: []   # 홈 자세 J1..J6 [deg] (빈 목록 = 프로그램 시작 자세)
+  relay_home: [0, 0, 0, 0, 0, 0]   # 홈 자세 J1..J6 [deg] (빈 목록 = 프로그램 시작 자세) (11-30: 0도로 고정)
   relay_place_check: true                    # e / r / n / j: 놓은 뒤 카메라로 다시 재서 계획과의 오차 기록 (실제 로봇만)
   relay_check_warn: [0.01, 5.0]              # 그 오차가 이보다 크면 WARNING: 위치 [m], 방향 [deg]
   relay_check_log: '~/.ros/place_check.csv'  # 오차 기록 파일 ('' = 끔)
@@ -183,13 +183,3 @@ files:
   log: '~/.ros/tray_handle_pick.log'      # 실행 로그 파일 (빈 값 = 끔)
   image_topic: /camera/image_raw          # 카메라 이미지 토픽
   camera_calibration_file: null           # 카메라 보정 파일 (null = mycobot_calibration/config/camera.yaml)
-
-# ---- --tray-type 프리셋: 고른 종류의 값이 위 값을 덮어씀 (--config / 명령줄 값은 그대로)
-tray_types:
-  # 선반 트레이 (가이드 부품 E): 몸체 150 x 100 x 56, 손잡이 바 91 mm (10 cm 변 방향), 손잡이 윗면 78 mm (실측 11-27; 모델 76)
-  # 마커 중심 간격 57 mm (user 11-27 자로 잼; 실물 L-R 56.5~56.9 mm)
-  shelf: {tray_height: 0.078, relay_tray: [0.15, 0.10, 0.056], bot_yaw_offset: 0.0, grasp_depth: 0.024, approach_above: 0.036,
-          spacing: 0.057}
-  # 테스트 트레이 16 x 10: 손잡이 윗면 72 mm, 손잡이가 16 cm 변 방향. 몸체 높이 미측정 (56?)
-  test: {tray_height: 0.072, relay_tray: [0.16, 0.10, 0.056],  # 손잡이(ID10->11)는 10 cm 짧은 변 방향 (user 11-26; 11-19 메모는 반대였음)
-         bot_yaw_offset: 0.0, grasp_depth: 0.020, approach_above: 0.04, spacing: 0.054}

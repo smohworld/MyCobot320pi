@@ -17,7 +17,7 @@ from mycobot_tasks.handle_pick.window import view
 CONFIG = 'tray_handle_pick.yaml'      # share/mycobot_tasks/config: defaults by purpose
 GROUPS = {   # config section -> --help title
     'run': 'per run (command line only)',
-    'tray': 'tray size / grasp heights (--tray-type presets: tray_types)',
+    'tray': 'tray size / grasp heights (the shelf tray)',
     'markers': 'handle ArUco markers',
     'detection': 'detection: camera frames, looking again (tracking)',
     'search': 'search pose / region scan (regions.yaml)',
@@ -45,23 +45,17 @@ def _read_yaml(path):
 
 def load_config(user=None):
     """Package defaults (config/tray_handle_pick.yaml) + the --config file over them.
-    -> (flat {dest: value}, tray_types, keys set by the --config file)."""
+    -> (flat {dest: value}, keys set by the --config file)."""
     from ament_index_python.packages import get_package_share_directory
     base = _read_yaml(os.path.join(get_package_share_directory('mycobot_tasks'), 'config',
                                    CONFIG))
     flat, where = {}, {}
     for sec, vals in base.items():
-        if sec == 'tray_types':
-            continue
         for k, v in (vals or {}).items():
             flat[k], where[k] = v, sec
-    types = dict(base.get('tray_types') or {})
     mine = set()
     if user:
         for sec, vals in _read_yaml(user).items():
-            if sec == 'tray_types':
-                types.update(vals or {})
-                continue
             for k, v in (vals or {}).items():
                 if k not in flat:
                     raise SystemExit(f'--config {user}: unknown key {sec}.{k}')
@@ -69,7 +63,7 @@ def load_config(user=None):
                     raise SystemExit(f'--config {user}: {k} belongs under {where[k]}:, not {sec}:')
                 flat[k] = v
                 mine.add(k)
-    return flat, types, mine
+    return flat, mine
 
 
 def main():
@@ -79,7 +73,7 @@ def main():
     pre = argparse.ArgumentParser(add_help=False)
     pre.add_argument('--config', default=None)
     user_cfg = pre.parse_known_args(sys.argv[1:])[0].config
-    cfg, tray_types, cfg_mine = load_config(user_cfg)
+    cfg, _ = load_config(user_cfg)
     a = argparse.ArgumentParser(
         description=tray_handle_pick.__doc__.split('\n\n')[0],
         epilog=f'defaults: share/mycobot_tasks/config/{CONFIG} (sections = the groups above)')
@@ -134,12 +128,8 @@ def main():
     G('--sim-speed', type=float, default=1.0,
       help='SIMULATION only (fake driver): motions this many times faster (relay paths '
            'and MoveIt moves; e.g. 3 = 3x, 0.5 = half speed). The real robot ignores it')
-    # ---- tray: 트레이 치수 / 잡는 높이 (--tray-type 프리셋이 덮어씀: tray_types)
+    # ---- tray: 트레이 치수 / 잡는 높이 (선반 트레이; 11-30 --tray-type 프리셋 삭제)
     G = grp['tray'].add_argument
-    G('--tray-type', choices=list(tray_types),
-      help='tray preset (config tray_types; --config / command-line values win): ' + '; '.join(
-          f'{k}: ' + ' '.join(f'--{o.replace("_", "-")} {v}' for o, v in d.items())
-          for k, d in tray_types.items()))
     G('--tray-height', type=float,
       help='tray bottom -> handle top (marker plane) [m]: the place heights come from it')
     G('--tray-height-tol', type=float,
@@ -390,6 +380,10 @@ def main():
       help='n / j: the held tray this far from the shelf rack (shelf_rack only; the fork '
            'it stands on is not affected) [m] (sim 11-27: 1 deg servo error hit the rack on '
            'the carry out of the shelf) (0 = off)')
+    G('--relay-grid-lazy', type=lambda t: t.strip().lower() in ('1', 'true', 'yes', 'on'),
+      help='carry grid search: check an edge (IK + collision every 5 mm) only when the search '
+           'takes it (lazy A*, the same smallest cost, ~3x fewer edge checks); false = every '
+           'edge of every settled point (before 11-30)')
     G('--relay-box-yaw-late', type=lambda t: [float(v) for v in t.split(',') if v.strip()],
       help='desk -> TurtleBot (n / j / e / r): a box tool yaw in this range lo,hi [deg, base '
            'frame] is tried after the other one (it never worked: each try cost a capped grid '
@@ -524,10 +518,6 @@ def main():
     args.regions = os.path.expanduser(args.regions)
     args.relay_plan_pads = sorted(set(args.relay_plan_pad), reverse=True)
     args.relay_plan_pad = args.relay_plan_pads[0]      # the one planned with right now
-    for o, v in tray_types[args.tray_type].items():     # preset, unless given explicitly
-        f = '--' + o.replace('_', '-')
-        if o not in cfg_mine and not any(t == f or t.startswith(f + '=') for t in argv):
-            setattr(args, o, list(v) if isinstance(v, (list, tuple)) else v)
     if args.camera_calibration_file is None:
         args.camera_calibration_file = os.path.join(
             get_package_share_directory('mycobot_calibration'), 'config', 'camera.yaml')

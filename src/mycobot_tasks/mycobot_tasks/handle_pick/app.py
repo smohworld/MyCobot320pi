@@ -358,7 +358,7 @@ class HandleApp(D11RefMixin, DetectMixin, ScanMixin, BotMixin, RelayMixin, BaseA
         dz = float(d['h'][2]) - a.tray_height - self._desk_geo[3]
         if abs(dz) > 0.02:
             raise Stop(f'the tray seen stands {dz * 1000:+.0f} mm off the desk top: not on '
-                       'the desk (or wrong --tray-height / --tray-type)')
+                       'the desk (or wrong --tray-height)')
         return d
 
     def _detect_at_desk_spots(self):
