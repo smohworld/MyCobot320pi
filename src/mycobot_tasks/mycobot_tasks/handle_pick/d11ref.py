@@ -97,6 +97,35 @@ class D11RefMixin:
                  f'{math.degrees(new["lr"]):.1f} deg (median of {new["n"]})')
 
     # ------------------------------------------------------------------ target
+    def d11_fork_follow(self, d11, src):
+        """--d11-fork-follow: the shelf fork in the planning scene at the height of this D11
+        tray (handle top - --tray-height = fork plate top), not the fixed layout fork_top:
+        the real fork stops 260 +- 5 mm (user 11-30), a model fork 5 mm off moves the
+        tray-fork / pull-out clearances the planner works with. Off the layout by more than
+        --d11-fork-follow-max -> Stop (nothing carried yet). Shelf not in the scene: nothing."""
+        import shlex
+        from mycobot_tasks import place_scene as ps
+        a = self.args
+        if not getattr(a, 'd11_fork_follow', False):
+            return
+        sa = ps.parse(shlex.split(a.scene_args) + self.bot_extra)   # layout fork (no override)
+        if not getattr(sa, 'with_shelf', False):
+            return
+        floor = sa.table_z - sa.desk_height
+        new = float(d11['h'][2]) - a.tray_height - floor
+        dz = new - float(sa.fork_top)
+        if abs(dz) > a.d11_fork_follow_max:
+            raise Stop(f'D11 ({src}) is {dz * 1000:+.0f} mm off the layout fork height '
+                       f'({sa.fork_top * 1000:.0f} mm over the floor, limit '
+                       f'{a.d11_fork_follow_max * 1000:.0f} mm): fork stopped elsewhere / wrong '
+                       'tray height / layout fork_top? (nothing moved)')
+        extra = [f'--fork-top={new:.4f}']
+        if extra != self.d11_extra:
+            self.d11_extra = extra
+            self.say(f'planning scene: shelf fork top {new * 1000:.1f} mm over the floor from '
+                     f'D11 ({src}), layout {sa.fork_top * 1000:.0f} mm ({dz * 1000:+.1f} mm)')
+            self.apply_scene()
+
     def d11_target(self):
         """Where the tray goes on D11 / where to look first: the measured reference
         (--d11-ref), else the layout export (--relay-d11, model) with a WARNING.

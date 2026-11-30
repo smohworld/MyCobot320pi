@@ -260,7 +260,7 @@ class RelayMixin:
     def _desk(self):
         """(desk box centre xy, size xy, yaw, desk top z) from place_scene."""
         from mycobot_tasks import place_scene as ps
-        sa = ps.parse(shlex.split(self.args.scene_args) + self.bot_extra)
+        sa = ps.parse(shlex.split(self.args.scene_args) + self.bot_extra + list(getattr(self, 'd11_extra', [])))
         objs, info = ps.build(sa)
         c, s, y = objs['desk'][0]
         return np.array(c[:2], float), np.array(s[:2], float), float(y), float(info['desk_top'])
@@ -864,6 +864,64 @@ class RelayMixin:
         y = lr_yaw + math.radians(self.args.grip_yaw_offset)
         return [math.remainder(y, 2 * math.pi), math.remainder(y + math.pi, 2 * math.pi)]
 
+    def _d11_nominal_for(self, d11):
+        """The D11 nominal for --d11-correct: self._d11_nominal (xy / L->R from the D11
+        reference or layout, set by n) at the measured height, when the measured tray is
+        off it by more than 0.3 mm / 0.2 deg and at most --d11-correct-max. Else None (the
+        plan goes from the measured pose as before)."""
+        a = self.args
+        n = getattr(self, '_d11_nominal', None)
+        if n is None or not getattr(a, 'd11_correct', False):
+            return None
+        h, hn = np.asarray(d11['h'], float), np.asarray(n['h'], float)
+        dxy = float(np.linalg.norm(h[:2] - hn[:2]))
+        # the tray is symmetric about its handle: L->R mod 180
+        dyaw = abs(math.degrees(math.remainder(float(d11['lr']) - float(n['lr']), math.pi)))
+        lim_xy, lim_yaw = a.d11_correct_max
+        if dxy < 3e-4 and dyaw < 0.2:
+            return None
+        if dxy > lim_xy or dyaw > lim_yaw:
+            print(f'  relay D11: tray {dxy * 1000:.1f} mm / {dyaw:.1f} deg off the nominal '
+                  f'(> --d11-correct-max): planned from where it is', flush=True)
+            return None
+        lr = float(d11['lr']) + math.remainder(float(n['lr']) - float(d11['lr']), math.pi)
+        return dict(h=np.array([hn[0], hn[1], h[2]]), lr=lr)
+
+    def _d11_shift(self, meas, nom, y0, qd_nom, q_up_nom, tag):
+        """--d11-correct: approach / grasp / lift at the measured tray (tool yaw y0 + the
+        yaw difference, the IK branch next to the nominal grasp qd_nom), then held over to
+        the nominal lifted pose (straight at that height, then the small turn) ending at
+        q_up_nom, where the nominal way goes on. -> (approach, lift, shift) or RelayFail."""
+        a = self.args
+        hm, hn = np.asarray(meas['h'], float), np.asarray(nom['h'], float)
+        dy = math.remainder(float(meas['lr']) - float(nom['lr']), math.pi)
+        ym = y0 + dy
+        pg, pa = hm - [0, 0, a.grasp_depth], hm + [0, 0, a.approach_above]
+        pan = hn + [0, 0, a.approach_above]
+        surf = hm[2] - a.tray_height
+        qd = self._ik_v(pg, ym, qd_nom)
+        if qd is None or math.degrees(float(np.max(np.abs(qd - qd_nom)))) > 15.0:
+            raise RelayFail(f'{tag}: D11 correction: no grasp pose next to the nominal one')
+        if self._contacts(qd, held=False):
+            raise RelayFail(f'{tag}: D11 correction: grasp pose collides')
+        up = self._chain(qd, seg(pg, pa), ym, held=False, label=f'{tag}: approach (measured)')
+        approach = up[::-1] + [qd]
+        lift = self._chain(qd, seg(pg, pa), ym, surfaces=[(surf, D11_ON)],
+                           label=f'{tag}: lift (measured)')
+        shift = self._chain(lift[-1], seg(pa, pan, 0.002), ym, label=f'{tag}: over to the nominal')
+        q = shift[-1]
+        if abs(dy) > 1e-4:
+            shift += self._turn(q, pan, ym, y0, False, f'{tag}: turn to the nominal')
+        qe = shift[-1]
+        off = math.degrees(float(np.max(np.abs(qe - q_up_nom))))
+        if off > 1.0:     # another IK solution there: no joint-space jump, plan as before
+            raise RelayFail(f'{tag}: D11 correction ends {off:.1f} deg from the nominal way')
+        shift.append(np.asarray(q_up_nom, float))
+        print(f'  relay D11 correction: tray {np.linalg.norm(hm[:2] - hn[:2]) * 1000:.1f} mm / '
+              f'{math.degrees(dy):+.1f} deg off the nominal: grasped there, lifted, moved over '
+              f'(+{len(shift)} poses)', flush=True)
+        return approach, lift, shift
+
     def plan_leg_a(self, d11, desk=None):
         """D11 -> desk spot. d11 = dict(h=handle top xyz, lr=tray L -> R yaw).
         desk: the tray as it stands on the desk (measured: j part 2): that one spot, the
@@ -873,6 +931,14 @@ class RelayMixin:
         one in self._rl_bad_spots (desk -> TurtleBot failed there) skipped; RelayFail
         when none is left."""
         a = self.args
+        # --d11-correct (n): the tray off the D11 nominal (reference xy / yaw, measured
+        # height) by <= --d11-correct-max: everything planned from the nominal; the real
+        # tray grasped where it is, lifted, then moved over the nominal grasp point (same
+        # height) -> the rest is the nominal way (clearances as for a centred tray)
+        meas = d11
+        nom = self._d11_nominal_for(d11) if desk is None else None
+        if nom is not None:
+            d11 = nom
         h = np.asarray(d11['h'], float)
         surf = h[2] - a.tray_height
         pg, pa = h - [0, 0, a.grasp_depth], h + [0, 0, a.approach_above]
@@ -899,6 +965,9 @@ class RelayMixin:
                         approach = up[::-1] + [qd]          # from over the handle (start point) down
                         lift = self._chain(qd, seg(pg, pa), y0, surfaces=[(surf, D11_ON)],
                                            label=f'{tag}: lift')
+                        shift = None
+                        if nom is not None:
+                            approach, lift, shift = self._d11_shift(meas, d11, y0, qd, lift[-1], tag)
                     except RelayFail as e:
                         why.append(str(e))
                         continue
@@ -949,15 +1018,17 @@ class RelayMixin:
                                     continue
                                 # in empty along the way the tray comes out (fingers closed),
                                 # opened over the handle
-                                enter = pull[::-1] + [approach[0]]
+                                enter = pull[::-1] + ((shift[::-1] + [lift[-1]]) if shift else []) + \
+                                    [approach[0]]
                                 steps = [('traj', enter, ('in over the handle on D11 (fingers closed)',
                                                           'out of the shelf (fingers closed)')),
                                          ('fingers', (CLOSED, a.grasp_open),
                                           ('open over the handle', 'close for the way out')),
                                          ('traj', approach[1:], ('down to the handle on D11', 'up from D11')),
                                          ('grasp', None, ('close: tray from D11', 'open: tray on D11')),
-                                         ('traj', lift + pull, ('lift, pull out of the shelf, up',
-                                                                'down, into the shelf, put down')),
+                                         ('traj', lift + (shift or []) + pull,
+                                          ('lift, pull out of the shelf, up',
+                                           'down, into the shelf, put down')),
                                          ('traj', tq, (f'turn the tray {turn:+.0f}', f'turn the tray {-turn:+.0f}')),
                                          ('traj', path, ('carry (tilted) to the desk spot',
                                                              'carry (tilted) to the shelf')),
@@ -1785,7 +1856,7 @@ class RelayMixin:
         lay = os.path.expanduser('~/.ros/layout.yaml')
         return (tuple(np.round(np.concatenate([p['h'] for p in poses]) * 1000)),
                 tuple(round(math.degrees(p['lr']) * 2) for p in poses),
-                a.scene_args, tuple(self.bot_extra),
+                a.scene_args, tuple(self.bot_extra), tuple(getattr(self, 'd11_extra', [])),
                 os.path.getmtime(lay) if '--layout' in a.scene_args and os.path.exists(lay) else 0,
                 tuple(a.relay_tray), a.relay_tilt, a.relay_carry_z, tuple(a.relay_spots or ()),
                 tuple(a.relay_spot_r), tuple(a.relay_plan_pads), self._relay_key_more())
@@ -1799,7 +1870,11 @@ class RelayMixin:
                 a.grasp_depth, a.place_drop,
                 a.tray_height, a.approach_above, tuple(a.relay_spots_bot or ()),
                 tuple(getattr(a, 'relay_box_yaw_late', None) or ()),
-                bool(getattr(a, 'relay_grid_lazy', False)))
+                bool(getattr(a, 'relay_grid_lazy', False)),
+                bool(getattr(a, 'd11_correct', False)),
+                None if getattr(self, '_d11_nominal', None) is None else
+                (tuple(np.round(np.asarray(self._d11_nominal['h'], float) * 1000)),
+                 round(math.degrees(float(self._d11_nominal['lr'])) * 2)))
 
     def _with_pads(self, plan, label):
         """plan() with the held tray grown by each --relay-plan-pad value in turn (the most
@@ -2076,7 +2151,7 @@ class RelayMixin:
         lay = os.path.expanduser('~/.ros/layout.yaml')
         key = (tuple(np.round(np.r_[d11['h'], bot['h']] * 1000)),
                round(math.degrees(d11['lr']) * 2), round(math.degrees(bot['lr']) * 2),
-               a.scene_args, tuple(self.bot_extra),
+               a.scene_args, tuple(self.bot_extra), tuple(getattr(self, 'd11_extra', [])),
                os.path.getmtime(lay) if '--layout' in a.scene_args and os.path.exists(lay) else 0,
                tuple(a.relay_tray), a.relay_tilt, a.relay_carry_z, tuple(a.relay_spots or ()),
                tuple(a.relay_spot_r), tuple(a.relay_plan_pads), self._relay_key_more())

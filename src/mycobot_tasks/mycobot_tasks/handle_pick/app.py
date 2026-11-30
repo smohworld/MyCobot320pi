@@ -33,6 +33,7 @@ class HandleApp(D11RefMixin, DetectMixin, ScanMixin, BotMixin, RelayMixin, BaseA
         self.use_scene = args.scene       # place_scene desk / floor instead of the big table
         self.bot = None                   # TurtleBot marker: dict(p, yaw, place_xy, place_z, ...)
         self.bot_extra = []               # place_scene options from the TurtleBot detection
+        self.d11_extra = []               # place_scene --fork-top from the D11 tray height (d11_fork_follow)
         self.table_from_region = args.table_z is None
         if self.table_from_region:        # tray surface = the shelf region's z (RViz) or desk
             r = rg.saved('shelf', os.path.expanduser(args.regions))
@@ -76,7 +77,7 @@ class HandleApp(D11RefMixin, DetectMixin, ScanMixin, BotMixin, RelayMixin, BaseA
         from moveit_msgs.srv import ApplyPlanningScene
         from mycobot_calibration.moveit_client import _wait
         from mycobot_tasks import place_scene as ps
-        sa = ps.parse(shlex.split(self.args.scene_args) + self.bot_extra)
+        sa = ps.parse(shlex.split(self.args.scene_args) + self.bot_extra + self.d11_extra)
         objs, _ = ps.build(sa)
         self.floor_z = sa.table_z - sa.desk_height
 
@@ -94,7 +95,7 @@ class HandleApp(D11RefMixin, DetectMixin, ScanMixin, BotMixin, RelayMixin, BaseA
         if not send(ps.collision_objects(objs, 'base')):
             raise SystemExit('apply_planning_scene failed (place_scene objects)')
         print(f'planning scene: {", ".join(objs)} from place_scene '
-              f'[{" ".join([self.args.scene_args] + self.bot_extra).strip() or "defaults"}] '
+              f'[{" ".join([self.args.scene_args] + self.bot_extra + self.d11_extra).strip() or "defaults"}] '
               '(calibration_table removed)', flush=True)
 
     def set_table(self, margin=True):
@@ -222,6 +223,7 @@ class HandleApp(D11RefMixin, DetectMixin, ScanMixin, BotMixin, RelayMixin, BaseA
            again from that and run (no plan: the tray stays on the desk, the arm back where
            n started, error)."""
         self.track_mode = 'n'
+        self._d11_nominal = None
         a = self.args
         if self.holding:
             raise Stop('holding the tray: put it down first')
@@ -268,12 +270,18 @@ class HandleApp(D11RefMixin, DetectMixin, ScanMixin, BotMixin, RelayMixin, BaseA
                     back(str(e))
                 self.d11_ref_add(pin, 'n')
                 d11 = dict(h=np.array(pin['p'], float), lr=float(pin['yaw']))
+                try:
+                    self._d11_nominal = self.d11_target()[0]   # --d11-correct: reference / layout
+                except (OSError, KeyError, TypeError, ValueError):
+                    self._d11_nominal = None
             if a.layout_poses:
+                self._d11_nominal = d11                   # the layout pose (before the error)
                 d11 = self.sim_d11(d11)
             # ---- the whole way planned (a desk spot that works both ways), part 1 run
             try:
                 bot['h'] = self.relay_check_box_r(bot['h'], 'TurtleBot box', place=True,
                                                    lr=bot['lr'])
+                self.d11_fork_follow(d11, 'the tray measured on D11')
                 A, B0 = self.relay_plan(d11, bot)
                 # to D11 empty the way j carries the tray in (not over the rack)
                 stepsA, first = self.n_approach(A['steps'])
@@ -815,6 +823,7 @@ class HandleApp(D11RefMixin, DetectMixin, ScanMixin, BotMixin, RelayMixin, BaseA
            (no plan: the tray stays on the desk, the arm home, error). After placing: the
            tray on D11 measured (place check) -> the D11 reference updated."""
         self.track_mode = 'j'
+        self._d11_nominal = None          # j: the tray goes to the target itself
         a = self.args
         if self.holding:
             raise Stop('holding the tray: put it down first')
@@ -840,6 +849,7 @@ class HandleApp(D11RefMixin, DetectMixin, ScanMixin, BotMixin, RelayMixin, BaseA
                 self.say(f'D11 (must be empty): handle to ({d11["h"][0] * 1000:.0f}, '
                          f'{d11["h"][1] * 1000:.0f}, {d11["h"][2] * 1000:.0f}) mm ({src})')
                 self.relay_check_box_r(bot['h'], 'tray in the TurtleBot box')
+                self.d11_fork_follow(d11, src.split(' (')[0])
                 A, B = self.relay_plan(d11, bot)
                 full = self.relay_reverse(A['steps'] + B['steps'])
                 self.relay_summary(full, 'TurtleBot -> D11 (whole way)')

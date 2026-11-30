@@ -468,6 +468,17 @@ def main():
            'position [m], yaw [deg], height [m]')
     G('--d11-ref-age-days', type=float,
       help='WARNING when the newest D11 sample is older than this [days] (0 = off)')
+    G('--d11-fork-follow', type=lambda t: t.strip().lower() in ('1', 'true', 'yes', 'on'),
+      help='n / j: the shelf fork in the planning scene at the D11 tray height (measured / '
+           'reference) instead of the layout fork_top; true / false')
+    G('--d11-fork-follow-max', type=float,
+      help='n / j: D11 more than this off the layout fork height -> stop before planning [m]')
+    G('--d11-correct', type=lambda t: t.strip().lower() in ('1', 'true', 'yes', 'on'),
+      help='n: tray off the D11 reference (xy / yaw) -> grasped where it is, lifted, moved over '
+           'the reference point, then the way planned from the reference; true / false')
+    G('--d11-correct-max', type=lambda t: [float(v) for v in t.split(',')],
+      help='n: --d11-correct only up to this offset: xy [m], yaw [deg] (more: planned from '
+           'where it is)')
     G('--d11-empty-check', type=lambda t: t.strip().lower() in ('1', 'true', 'yes', 'on'),
       help='j (real robot): camera over D11 first, a tray there -> stop; true / false')
     # ---- files: 파일 / 토픽

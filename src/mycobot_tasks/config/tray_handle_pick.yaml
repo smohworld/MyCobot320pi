@@ -173,6 +173,10 @@ d11_ref:
   d11_ref_samples: 5                   # --do d11ref: 측정 횟수
   d11_ref_warn: [0.01, 3.0, 0.005]     # 기준과 이보다 다르면 WARNING + 기준에 안 넣음: 위치 [m], 방향 [deg], 높이 [m]
   d11_ref_age_days: 14                 # 최근 값이 이보다 오래되면 WARNING [일] (0 = 끔)
+  d11_correct: true                    # n: 트레이가 D11 기준(xy / 방향)에서 어긋나면 그 자리에서 집고 들어 기준점 위로 옮긴 뒤 기준 경로로 (11-30)
+  d11_correct_max: [0.008, 4.0]        # 이만큼까지만 보정: xy [m], 방향 [deg] (넘으면 잰 위치에서 계획)
+  d11_fork_follow: true                # 계획 장면의 선반 포크 높이 = D11 트레이 높이 - tray_height (layout fork_top 대신; 실제 포크 260 +-5 mm, 11-30)
+  d11_fork_follow_max: 0.012           # layout fork_top과 이보다 다르면 계획 전에 멈춤 [m]
   d11_empty_check: true                # j (실물): 먼저 D11을 봐서 트레이가 있으면 멈춤
 
 # ---- 파일 / 토픽
