@@ -114,10 +114,11 @@ try:
           ok = (re.search(r'tray on the desk( at \([^)]*\) mm)? \(dry run\)', out) is not None
                 if mode == 'r' else end in out) and 'ERROR' not in out
           if mode == 'n':
-              spot = grab(r'relay plan D11 -> desk OK in \d+ s: desk spot \(([^)]*)\)', out)
-              p1 = grab(r'relay plan D11 -> desk OK in (\d+) s', out)
+              # 11-30: n plans the whole way first (like j); before: D11 -> desk only
+              spot = grab(r'relay plan (?:D11 -> desk )?OK in \d+ s: desk spot \(([^)]*)\)', out)
+              p1 = grab(r'relay plan (?:D11 -> desk )?OK in (\d+) s', out)
               p2 = grab(r'relay plan desk -> TurtleBot OK in (\d+) s', out)
-              pad1 = grab(r'D11 -> desk: planned with (\d+) mm', out)
+              pad1 = grab(r'(?:D11 -> desk|D11 <-> TurtleBot): planned with (\d+) mm', out)
               pad2 = grab(r'desk -> TurtleBot: planned with (\d+) mm', out)
           else:
               spot = grab(r'relay plan OK in \d+ s: desk spot \(([^)]*)\)', out)
