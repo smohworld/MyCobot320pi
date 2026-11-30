@@ -152,6 +152,7 @@ relay_speed:
   relay_tcp_speed: 0.06       # 빈손 손끝 최고 속도 [m/s]
   relay_held_tcp_speed: 0.06  # 트레이를 든 구간 손끝 / 트레이 모서리 최고 속도 [m/s] (11-30: relay_speed와 따로)
   relay_accel: 0.15           # 가감속 한계 [m/s2] (트레이 안 물건이 미끄러지지 않게)
+  relay_merge_held: [e, r]    # 트레이를 든 연속 동작(들기/돌리기/운반/내리기)을 한 궤적으로: 사이 끝 보정·대기 없음, 동작마다 멈춤은 그대로 (11-30; 선반 n/j는 아직 안 함)
   relay_lever: 0.1            # 공구 회전을 이 거리 점(트레이 모서리)의 이동으로 셈 [m]
   relay_home_speed: 0.7       # 작업 후 빈손 홈 복귀(OMPL 부분) 관절 최고 속도 [rad/s]
   relay_home_tcp_speed: 0.12  # 그때 손끝 최고 속도 [m/s] (가속도 같은 비율)

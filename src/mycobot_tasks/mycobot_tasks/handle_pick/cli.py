@@ -426,6 +426,9 @@ def main():
     G('--relay-tcp-speed', type=float, help='n / j / e / r: fastest finger tip speed, empty [m/s]')
     G('--relay-held-tcp-speed', type=float,
       help='n / j / e / r: fastest finger tip / tray edge speed while holding the tray [m/s]')
+    G('--relay-merge-held', type=lambda t: [v.strip() for v in t.split(',') if v.strip()],
+      help="modes (e,r / n,j) whose held paths that follow each other run as one trajectory "
+           "(no settle in between; each part still stops at its end) ('' = none)")
     G('--relay-accel', type=float,
       help='n / j: speeding up / slowing down at most this [m/s2] (smooth start and stop of '
            'every path: what is in the tray must not slide)')

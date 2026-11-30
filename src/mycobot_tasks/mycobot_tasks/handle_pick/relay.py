@@ -1525,6 +1525,45 @@ class RelayMixin:
         if not ok:
             raise Stop(f'{label}: execution failed ({msg})')
 
+    def _execute_parts(self, parts, expect=None):
+        """Held paths [(points, label), ...] that follow each other as one trajectory: every
+        part timed on its own (_times: 0 speed at both ends, as when run one by one), the
+        times added up; one start check, one settle at the very end."""
+        from builtin_interfaces.msg import Duration
+        from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
+        self.wait_still()
+        q0 = self.node.q()
+        if q0 is None:
+            raise Stop('no joint_states')
+        first, label0 = parts[0]
+        ref = first[0] if expect is None else expect
+        off = math.degrees(float(np.max(np.abs(q0 - ref))))
+        if off > 3.0:
+            raise Stop(f'{label0}: the arm is {off:.1f} deg away from the planned start')
+        jt, t = JointTrajectory(joint_names=list(ARM_JOINTS)), 0.0
+        jt.points.append(JointTrajectoryPoint(positions=[float(x) for x in q0],
+                                              time_from_start=Duration(sec=0, nanosec=0)))
+        prev, n, each = q0, 0, []
+        for qs, _ in parts:
+            pts = [prev] + list(qs)
+            dts = [dt / self.sim_speed() for dt in self._times(pts, True)]
+            for v, dt in zip(pts[1:], dts):
+                t += dt
+                jt.points.append(JointTrajectoryPoint(
+                    positions=[float(x) for x in v],
+                    time_from_start=Duration(sec=int(t), nanosec=int((t % 1.0) * 1e9))))
+            each.append(sum(dts))
+            n += len(qs)
+            prev = qs[-1]
+        names = ' + '.join(lb for _, lb in parts)
+        self.say(f'moving: {names} (one trajectory, {n} points, {t:.1f} s: '
+                 + ', '.join(f'{x:.1f}' for x in each) + ' s)')
+        self.mv.label(names, getattr(self, 'track_mode', ''), True)
+        ok, msg = self.mv.execute(jt)
+        self._check()
+        if not ok:
+            raise Stop(f'{names}: execution failed ({msg})')
+
     def relay_run(self, steps, start=None):
         """Run planned relay steps (one confirm per step). start: where the first path was
         planned from (its points begin one step after it). The arm must be there (<= 3 deg,
@@ -1532,17 +1571,36 @@ class RelayMixin:
         there, relay_go_to(first))."""
         a = self.args
         expect = start
-        for kind, data, (label, _) in steps:
+        merge = getattr(self, 'track_mode', '') in (a.relay_merge_held or ())
+        steps = list(steps)
+        i = 0
+        while i < len(steps):
+            kind, data, (label, _) = steps[i]
+            i += 1
             self._check()
             if kind == 'traj':
                 if not data:
                     continue
-                self.confirm(label)
+                # --relay-merge-held (e / r): the held paths that follow each other (lift,
+                # turn, carry, lower) as ONE trajectory: each part keeps its own speed
+                # profile and still stops at its end (same motion), but no settle
+                # corrections / wait in between (11-30: 1.0-1.7 s each)
+                group = [(data, label)]
+                if merge and self.holding:
+                    while i < len(steps) and steps[i][0] == 'traj':
+                        if steps[i][1]:
+                            group.append((steps[i][1], steps[i][2][0]))
+                        i += 1
+                names = ' + '.join(lb for _, lb in group)
+                self.confirm(names)
                 if a.go:
-                    self._execute(data, label, expect, held=self.holding)
+                    if len(group) == 1:
+                        self._execute(data, label, expect, held=self.holding)
+                    else:
+                        self._execute_parts(group, expect)
                 else:
-                    self.say(f'(dry run) {label}')
-                expect = data[-1]
+                    self.say(f'(dry run) {names}')
+                expect = group[-1][0][-1]
             elif kind == 'grasp':
                 self.confirm(label)
                 ok, txt = self.grasp_check(self.gripper(False))
