@@ -390,6 +390,14 @@ def main():
       help='n / j: the held tray this far from the shelf rack (shelf_rack only; the fork '
            'it stands on is not affected) [m] (sim 11-27: 1 deg servo error hit the rack on '
            'the carry out of the shelf) (0 = off)')
+    G('--relay-box-yaw-late', type=lambda t: [float(v) for v in t.split(',') if v.strip()],
+      help='desk -> TurtleBot (n / j / e / r): a box tool yaw in this range lo,hi [deg, base '
+           'frame] is tried after the other one (it never worked: each try cost a capped grid '
+           'search); empty = the smaller turn first, as before')
+    G('--relay-reuse-tol', type=lambda t: [float(v) for v in t.split(',') if v.strip()],
+      help='n / j: the tray measured again on the desk within this of the plan [m], [deg] -> '
+           'the whole-way plan goes on as planned (part 2 not planned again); farther -> part 2 '
+           'planned again from the measured tray; empty = always planned again')
     G('--relay-pad-share', type=lambda t: [float(v) for v in t.split(',')],
       help='n / j / e / r: share of --relay-plan-timeout for each --relay-plan-pad value in turn '
            '(e.g. 0.7 = the 5 mm try gets 70 %%, the next one the rest); empty = one shared deadline')

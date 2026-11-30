@@ -212,12 +212,15 @@ class HandleApp(D11RefMixin, DetectMixin, ScanMixin, BotMixin, RelayMixin, BaseA
             self.args.table_z = keep
 
     def act_d11_to_bot(self):
-        """n: shelf D11 -> TurtleBot through a desk spot (relay.py), in two parts:
-        1. camera over D11 (the layout pose --relay-d11), tray handle measured, D11 -> desk
-           planned: no plan (or tray not seen) -> the arm back where n started, error;
-           else run: the tray on the desk.
-        2. TurtleBot marker measured now, desk -> TurtleBot planned and run (no plan: the
-           tray stays on the desk, the arm back where n started, error)."""
+        """n: shelf D11 -> TurtleBot through a desk spot (relay.py). Like j, everything is
+        measured and the whole way planned before anything is carried:
+        1. TurtleBot marker measured, then the camera over D11 (the D11 reference / layout
+           pose), the tray handle measured.
+        2. D11 -> desk -> TurtleBot planned at once (a desk spot that works both ways); no
+           plan (or nothing measured) -> the arm back where n started, error.
+        3. D11 -> desk run; the tray on the desk measured again, desk -> TurtleBot planned
+           again from that and run (no plan: the tray stays on the desk, the arm back where
+           n started, error)."""
         self.track_mode = 'n'
         a = self.args
         if self.holding:
@@ -231,10 +234,19 @@ class HandleApp(D11RefMixin, DetectMixin, ScanMixin, BotMixin, RelayMixin, BaseA
         try:
             self.relay_setup()
             self.relay_clear()
-            # ---- part 1: D11 -> desk
+            # ---- measure: the TurtleBot first (the whole way is planned before anything is
+            # carried), then the tray on D11
             if a.layout_poses:
-                d11 = self.relay_layout()['d11']
+                lp = self.relay_layout()
+                d11, bot = lp['d11'], lp['bot_place']
             else:
+                try:
+                    self.find_bot()
+                except Stop as e:
+                    if self._abort.is_set():
+                        raise
+                    back(f'TurtleBot not found: {e}')
+                bot = self.relay_bot_place()
                 try:
                     guess, src = self.d11_target()
                     self.say(f'camera over D11 ({src}: '
@@ -258,56 +270,70 @@ class HandleApp(D11RefMixin, DetectMixin, ScanMixin, BotMixin, RelayMixin, BaseA
                 d11 = dict(h=np.array(pin['p'], float), lr=float(pin['yaw']))
             if a.layout_poses:
                 d11 = self.sim_d11(d11)
+            # ---- the whole way planned (a desk spot that works both ways), part 1 run
             try:
-                A = self.relay_plan_a(d11)
-                self.relay_summary(A['steps'], 'D11 -> desk')
-                self.relay_verify(A['steps'], 'D11 -> desk')
+                bot['h'] = self.relay_check_box_r(bot['h'], 'TurtleBot box', place=True,
+                                                   lr=bot['lr'])
+                A, B0 = self.relay_plan(d11, bot)
+                # to D11 empty the way j carries the tray in (not over the rack)
+                stepsA, first = self.n_approach(A['steps'])
+                self.relay_summary(stepsA + B0['steps'], 'D11 -> TurtleBot (whole way)')
+                self.relay_verify(stepsA, 'D11 -> desk')
+                self.relay_verify(B0['steps'], 'desk -> TurtleBot')
             except Stop as e:
                 if self._abort.is_set():
                     raise
                 back(str(e))
             self.relay_start_tray(A['steps'])
-            first = next(d for k, d, _ in A['steps'] if k == 'traj')[0]
-            self.confirm('to the start in front of D11 (reversed arm, fingers closed)')
+            self.confirm('to over the desk spot, the start of the way to D11 (reversed arm, '
+                         'fingers closed)')
             if a.go:
-                self.relay_go_to(first, 'in front of D11 (reversed arm, fingers closed)',
-                                 grip=CLOSED)
-            self.relay_run(A['steps'])
+                self.relay_go_to(first, 'over the desk spot, the start of the way to D11 '
+                                 '(reversed arm, fingers closed)', grip=CLOSED)
+            self.relay_run(stepsA, start=first)
             self.say('tray on the desk' + ('' if a.go else ' (dry run)'))
-            # ---- part 2: desk -> TurtleBot, from the tray measured again on the desk (it
-            # can land a few mm off the plan / be pushed) and the TurtleBot measured now
+            # ---- part 2: desk -> TurtleBot. The tray on the desk measured again (it can land
+            # a few mm off the plan / be pushed): within --relay-reuse-tol the whole-way plan
+            # goes on as planned, else desk -> TurtleBot planned again from the measured tray.
+            # The TurtleBot as measured at the start (docked, it does not move).
+            B = None
             try:
                 d = self.relay_desk_remeasure(A, 'n')
-                Am = self.relay_desk_A(d, prefer=A['yc'])
-                if Am is None:
-                    raise Stop('the tray as measured on the desk: no normal-arm grasp there')
+                if self.relay_reuse(A, d, 'n'):
+                    Am, B = A, B0
+                else:
+                    Am = self.relay_desk_A(d, prefer=A['yc'])
+                    if Am is None:
+                        raise Stop('the tray as measured on the desk: no normal-arm grasp there')
             except Stop as e:
                 if self._abort.is_set():
                     raise
                 back(f'{e}\n  the tray stays on the desk at ({A["spot"][0]:+.2f}, '
                      f'{A["spot"][1]:+.2f})')
-            Am['q_up'] = A['q_up']
-            if a.layout_poses:
-                bot = self.relay_layout()['bot_place']
-            else:
-                self.find_bot()
-                bot = self.relay_bot_place()
-            q_now = self.node.q() if a.go else A['q_up']
-            try:
-                bot['h'] = self.relay_check_box_r(bot['h'], 'TurtleBot box', place=True,
-                                                   lr=bot['lr'])
-                B = self.relay_plan_b(Am, bot, q_now)
-                self.relay_summary(B['steps'], 'desk -> TurtleBot')
-                self.relay_verify(B['steps'], 'desk -> TurtleBot')
-            except Stop as e:
-                if self._abort.is_set():
-                    raise
-                back(f'{e}\n  the tray stays on the desk at ({Am["spot"][0]:+.2f}, '
-                     f'{Am["spot"][1]:+.2f})')
-            finally:
+            if B is not None:
                 if a.go:          # the tray on the desk stays an obstacle
-                    self._scene(world=[self._tray_world(Am['q_rel'])])
-            self.relay_run(B['steps'])
+                    self._scene(world=[self._tray_world(A['q_rel'])])
+                    # back over the tray on the desk where part 2 was planned from (the
+                    # camera view of the re-measure moved the arm)
+                    self.relay_go_to(A['q_up'], 'over the tray on the desk (fingers closed)',
+                                     grip=CLOSED)
+                start = A['q_up']
+            else:
+                Am['q_up'] = A['q_up']
+                start = self.node.q() if a.go else A['q_up']
+                try:
+                    B = self.relay_plan_b(Am, bot, start)
+                    self.relay_summary(B['steps'], 'desk -> TurtleBot')
+                    self.relay_verify(B['steps'], 'desk -> TurtleBot')
+                except Stop as e:
+                    if self._abort.is_set():
+                        raise
+                    back(f'{e}\n  the tray stays on the desk at ({Am["spot"][0]:+.2f}, '
+                         f'{Am["spot"][1]:+.2f})')
+                finally:
+                    if a.go:          # the tray on the desk stays an obstacle
+                        self._scene(world=[self._tray_world(Am['q_rel'])])
+            self.relay_run(B['steps'], start=start)
             self.say('tray on the TurtleBot' + ('' if a.go else ' (dry run)'))
             self.relay_place_check('in the TurtleBot box', bot['h'], bot['lr'],
                                    float(bot['h'][2]) - a.tray_height, B['steps'],
@@ -581,6 +607,65 @@ class HandleApp(D11RefMixin, DetectMixin, ScanMixin, BotMixin, RelayMixin, BaseA
         """Planned tray L -> R on the desk from leg A (tool yaw yc - --grip-yaw-offset)."""
         return float(A['yc']) - math.radians(self.args.grip_yaw_offset)
 
+    @staticmethod
+    def n_approach(steps):
+        """n: the empty arm comes to D11 the way j carries the tray in: from over the desk
+        spot (the desk end of the carry path) along the carry path backwards and the tray
+        turn backwards to the entry in front of D11, not in one free OMPL move from where it
+        is (that one went over the rack, 11-30). Already planned and checked as held paths,
+        so empty along them is clear. -> (steps, where the arm goes first, OMPL)."""
+        def find(prefix):
+            return next((i for i, (k, d, lb) in enumerate(steps)
+                         if k == 'traj' and d and lb[0].startswith(prefix)), None)
+        i_in, i_turn, i_carry = find('in over the handle'), find('turn the tray'), \
+            find('carry (tilted) to the desk spot')
+        if i_in is None or i_carry is None or not (i_in < i_carry):
+            return steps, next(d for k, d, _ in steps if k == 'traj' and d)[0]
+        enter, path = steps[i_in][1], steps[i_carry][1]
+        tq = steps[i_turn][1] if i_turn is not None else []
+        # path[0] follows tq[-1], tq[0] follows the pull-out end = enter[0]
+        way = list(reversed(path))[1:] + list(reversed(tq)) + [enter[0]]
+        out = steps[:i_in] + \
+            [('traj', way, ('to D11 the way the tray is carried in (empty, fingers closed)',
+                            'from D11 the carry way (empty)'))]
+        if len(enter) > 1:
+            out.append(('traj', list(enter[1:]), steps[i_in][2]))
+        return out + steps[i_in + 1:], path[-1]
+
+    @staticmethod
+    def j_exit(steps):
+        """j: the empty arm leaves D11 the way the tray was carried out in leg A (steps =
+        leg A forward): from the pull-out point in front of D11 the tray turn and the carry
+        path forward to over the desk spot, then home from there (not one free OMPL move home
+        from the shelf, which can cross the rack). -> ('traj', points, labels) or None."""
+        def find(prefix):
+            return next((i for i, (k, d, lb) in enumerate(steps)
+                         if k == 'traj' and d and lb[0].startswith(prefix)), None)
+        i_turn, i_carry = find('turn the tray'), find('carry (tilted) to the desk spot')
+        if i_carry is None:
+            return None
+        way = (list(steps[i_turn][1]) if i_turn is not None else []) + list(steps[i_carry][1])
+        return ('traj', way, ('from D11 the carry way to over the desk spot (empty, fingers '
+                              'closed)', 'to D11 the carry way (empty)'))
+
+    def relay_reuse(self, A, d, mode):
+        """n / j part 2: True = the tray measured again on the desk (d) is within
+        --relay-reuse-tol of where the whole-way plan put it, so that plan goes on as
+        planned; False = part 2 is planned again from d (or --relay-reuse-tol empty)."""
+        tol = list(self.args.relay_reuse_tol or [])
+        s = A['spot']
+        dist = math.hypot(float(d['h'][0]) - s[0], float(d['h'][1]) - s[1])
+        dyaw = abs(math.degrees(math.remainder(float(d['lr']) - self._desk_lr(A), 2 * math.pi)))
+        if len(tol) >= 2 and dist <= tol[0] and dyaw <= tol[1]:
+            self.say(f'{mode}: the tray on the desk {dist * 1000:.1f} mm, {dyaw:.1f} deg off the '
+                     'plan: the whole-way plan goes on (part 2 not planned again)')
+            return True
+        lim = (f'over --relay-reuse-tol {tol[0] * 1000:.0f} mm / {tol[1]:.1f} deg'
+               if len(tol) >= 2 else '--relay-reuse-tol off')
+        self.say(f'{mode}: the tray on the desk {dist * 1000:.1f} mm, {dyaw:.1f} deg off the '
+                 f'plan ({lim}): part 2 planned again from the measured tray')
+        return False
+
     def relay_desk_remeasure(self, A, mode):
         """n / j between the two legs: the tray just put on the desk measured again with the
         camera (real robot, --go; logged like a place check) -> dict(h, lr) the next leg is
@@ -650,7 +735,7 @@ class HandleApp(D11RefMixin, DetectMixin, ScanMixin, BotMixin, RelayMixin, BaseA
             except Stop as e:
                 self.relay_fail_home(str(e), q_start)
             self.relay_start_tray(steps)
-            self.relay_run(steps)
+            self.relay_run(steps, start=q_from)
             self.say('tray on the TurtleBot' + ('' if a.go else ' (dry run)'))
             self.relay_place_check('in the TurtleBot box', bot['h'], bot['lr'],
                                    float(bot['h'][2]) - a.tray_height, steps,
@@ -757,15 +842,24 @@ class HandleApp(D11RefMixin, DetectMixin, ScanMixin, BotMixin, RelayMixin, BaseA
                 self.relay_check_box_r(bot['h'], 'tray in the TurtleBot box')
                 A, B = self.relay_plan(d11, bot)
                 full = self.relay_reverse(A['steps'] + B['steps'])
-                self.relay_summary(full, 'TurtleBot -> D11 (whole way, part 2 planned again)')
+                self.relay_summary(full, 'TurtleBot -> D11 (whole way)')
                 steps = self.relay_reverse(B['steps'])
-                # part 1 ends over the tray on the desk, fingers closed: no arm switch back
-                # (the arm goes to the camera view, part 2 starts from its own plan)
+                # part 1 ends over the tray on the desk, fingers closed, before the arm switch
+                # back (kept: part 2 runs it when the arm did not move for a camera view)
                 cut = next((i for i, (k, _, lb) in enumerate(steps)
                             if k == 'traj' and lb[0].startswith('arm switch back')), None)
+                switch_back = steps[cut:cut + 1] if cut is not None else []
                 if cut is not None:
                     steps = steps[:cut]
+                # part 2 as planned now (the tray on the desk where the plan puts it)
+                steps2_0 = [('fingers', (CLOSED, a.grasp_open),
+                             ('open over the tray on the desk', 'close'))] + \
+                    self.relay_reverse(A['steps'])
+                # the way out of the shelf (empty) along the carry path, then home
+                exit0 = self.j_exit(A['steps'])
                 self.relay_verify(steps, 'TurtleBot -> desk')
+                self.relay_verify(switch_back + steps2_0 + ([exit0] if exit0 else []),
+                                  'desk -> D11')
             except Stop as e:
                 self.relay_fail_home(str(e), q_start)
             self.relay_start_tray(steps)
@@ -776,16 +870,22 @@ class HandleApp(D11RefMixin, DetectMixin, ScanMixin, BotMixin, RelayMixin, BaseA
             self.relay_run(steps)
             self.say(f'tray on the desk at ({A["spot"][0]:+.2f}, {A["spot"][1]:+.2f})'
                      + ('' if a.go else ' (dry run)'))
-            # ---- part 2: desk -> D11 from the tray measured again
+            # ---- part 2: desk -> D11. The tray measured again: within --relay-reuse-tol the
+            # whole-way plan goes on as planned, else desk -> D11 planned again from it
             stay = f'\n  the tray stays on the desk at ({A["spot"][0]:+.2f}, {A["spot"][1]:+.2f})'
+            q_end1 = next(d for k, d, _ in reversed(steps) if k == 'traj' and d)[-1]
             try:
                 d = self.relay_desk_remeasure(A, 'j')
-                A2 = self.relay_plan_a_desk(d11, d)
-                steps2 = [('fingers', (CLOSED, a.grasp_open),
-                           ('open over the tray on the desk', 'close'))] + \
-                    self.relay_reverse(A2['steps'])
-                self.relay_summary(steps2, 'desk -> D11')
-                self.relay_verify(steps2, 'desk -> D11')
+                if self.relay_reuse(A, d, 'j'):
+                    A2, steps2, exit_ = A, steps2_0, exit0
+                else:
+                    A2 = self.relay_plan_a_desk(d11, d)
+                    steps2 = [('fingers', (CLOSED, a.grasp_open),
+                               ('open over the tray on the desk', 'close'))] + \
+                        self.relay_reverse(A2['steps'])
+                    exit_ = self.j_exit(A2['steps'])
+                    self.relay_summary(steps2 + ([exit_] if exit_ else []), 'desk -> D11')
+                    self.relay_verify(steps2 + ([exit_] if exit_ else []), 'desk -> D11')
             except Stop as e:
                 if self._abort.is_set():
                     raise
@@ -793,11 +893,19 @@ class HandleApp(D11RefMixin, DetectMixin, ScanMixin, BotMixin, RelayMixin, BaseA
                     self._scene(world=[self._tray_world(A['q_rel'])])
                 back(f'{e}{stay}')
             self.relay_start_tray(steps2)
-            self.confirm('to over the tray on the desk (reversed arm, fingers closed)')
-            if a.go:
-                self.relay_go_to(A2['q_up'], 'over the tray on the desk (reversed arm, '
-                                 'fingers closed)', grip=CLOSED)
-            self.relay_run(steps2)
+            q_arm = self.node.q() if a.go else q_end1
+            if A2 is A and switch_back and q_arm is not None and \
+                    math.degrees(float(np.max(np.abs(np.asarray(q_arm) - q_end1)))) < 1.0:
+                # the arm still where part 1 ended (no camera view between): the planned arm
+                # switch back, then part 2 as planned
+                steps2, start2 = switch_back + steps2, q_end1
+            else:
+                self.confirm('to over the tray on the desk (reversed arm, fingers closed)')
+                if a.go:
+                    self.relay_go_to(A2['q_up'], 'over the tray on the desk (reversed arm, '
+                                     'fingers closed)', grip=CLOSED)
+                start2 = A2['q_up']
+            self.relay_run(steps2, start=start2)
             self.say('tray on D11' + ('' if a.go else ' (dry run)'))
             r = self.region('shelf')
             pin = self.relay_place_check('on D11', d11['h'], d11['lr'],
@@ -806,6 +914,13 @@ class HandleApp(D11RefMixin, DetectMixin, ScanMixin, BotMixin, RelayMixin, BaseA
                                          extra=f'target {src.split(" (")[0]}')
             if pin is not None:
                 self.d11_ref_add(pin, 'j')
+            if exit_:
+                # out along the carry path to over the desk spot, home from there. The place
+                # check camera view moved the arm (real robot): first back in front of D11
+                q_out = next(d for k, d, _ in reversed(steps2) if k == 'traj' and d)[-1]
+                if a.go:
+                    self.relay_go_to(q_out, 'back in front of D11 (fingers closed)', grip=CLOSED)
+                self.relay_run([exit_], start=q_out)
             self.relay_home(CLOSED)              # the way out of the shelf ends closed
             self._remove_world('relay_tray')
         finally:

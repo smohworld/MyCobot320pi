@@ -742,6 +742,15 @@ class RelayMixin:
         raise RelayFail(f'{label}: no collision-free OMPL path')
 
     # ------------------------------------------------------------------ planning
+    def _box_yaw_late(self, y):
+        """True: tool yaw y (base frame) lies in --relay-box-yaw-late [lo, hi] deg: tried
+        after the other one (not dropped)."""
+        band = list(getattr(self.args, 'relay_box_yaw_late', None) or [])
+        if len(band) < 2:
+            return False
+        d = math.degrees(math.remainder(y, 2 * math.pi))
+        return band[0] <= d <= band[1]
+
     def _yaws(self, lr_yaw):
         """Tool yaws that pinch the handle with tray L -> R lr_yaw (fingers either way)."""
         y = lr_yaw + math.radians(self.args.grip_yaw_offset)
@@ -935,9 +944,12 @@ class RelayMixin:
                 except RelayFail as e:
                     why.append(str(e))
                     continue
-                # the box yaw needing the smaller turn first (the other one runs J6 to its limit)
+                # the box yaw needing the smaller turn first (the other one runs J6 to its
+                # limit); a box tool yaw in --relay-box-yaw-late last (11-30: real 50 and sim
+                # 20 tries there, none worked, each cost a capped grid search ~16 s)
                 for yb in sorted(self._yaws(bot['lr']),
-                                 key=lambda y: abs(math.remainder(y - yg, 2 * math.pi))):
+                                 key=lambda y: (self._box_yaw_late(y),
+                                                abs(math.remainder(y - yg, 2 * math.pi)))):
                     d = math.remainder(yb - yg, 2 * math.pi)
                     tb = f'{tag}, box tool yaw {math.degrees(yb):.0f}'
                     yb = yg + d
@@ -1396,10 +1408,13 @@ class RelayMixin:
         if not ok:
             raise Stop(f'{label}: execution failed ({msg})')
 
-    def relay_run(self, steps):
-        """Run planned relay steps (one confirm per step)."""
+    def relay_run(self, steps, start=None):
+        """Run planned relay steps (one confirm per step). start: where the first path was
+        planned from (its points begin one step after it). The arm must be there (<= 3 deg,
+        _execute). None: the first path's own first point (the caller moved the arm
+        there, relay_go_to(first))."""
         a = self.args
-        expect = None
+        expect = start
         for kind, data, (label, _) in steps:
             self._check()
             if kind == 'traj':
@@ -1607,7 +1622,8 @@ class RelayMixin:
                 getattr(a, 'relay_rack_pad', 0.0), tuple(getattr(a, 'relay_rack_cost', None) or ()),
                 getattr(a, 'relay_rack_cost_w', 0.0),
                 a.grasp_depth, a.place_drop,
-                a.tray_height, a.approach_above, tuple(a.relay_spots_bot or ()))
+                a.tray_height, a.approach_above, tuple(a.relay_spots_bot or ()),
+                tuple(getattr(a, 'relay_box_yaw_late', None) or ()))
 
     def _with_pads(self, plan, label):
         """plan() with the held tray grown by each --relay-plan-pad value in turn (the most
