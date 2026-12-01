@@ -94,7 +94,7 @@ gripper:
 # ---- 계획 장면 (place_scene)
 scene:
   scene: true          # place_scene 장면 사용 (false = 예전 1.5 m 테이블 상자)
-  scene_args: ''       # place_scene 옵션 문자열 (예: "--with-bot --bot 0.02,-0.40")
+  scene_args: '--layout'   # place_scene 옵션 문자열. 기본 = ~/final_project_ws/layouts/current/layout.yaml 배치(선반·랙 트레이 포함, 12-01). 선반 없이: --scene-args=''
   table_z: null        # 트레이가 놓인 면 z [m] (null = regions / 책상)
   table_margin: 0.012  # 책상 충돌 상자를 이만큼 올림 [m]
 
@@ -168,7 +168,7 @@ relay_end:
 
 # ---- D11 기준: 선반에 마커가 없으므로 D11에 서 있는 트레이의 마커를 잰 값으로 D11 자리를 정함
 d11_ref:
-  d11_ref: '~/.ros/d11_measured.yaml'  # D11 실측 기준 파일 (--do d11ref 등록, n 집기 전 / j 놓은 뒤 갱신; '' = 끔: 모델값)
+  d11_ref: '~/final_project_ws/layouts/current/d11_measured.yaml'  # D11 실측 기준 파일 (--do d11ref 등록, n 집기 전 / j 놓은 뒤 갱신; '' = 끔: 모델값)
   d11_ref_n: 5                         # 기준 = 최근 이만큼 값의 중앙값
   d11_ref_samples: 5                   # --do d11ref: 측정 횟수
   d11_ref_warn: [0.01, 3.0, 0.005]     # 기준과 이보다 다르면 WARNING + 기준에 안 넣음: 위치 [m], 방향 [deg], 높이 [m]
@@ -181,8 +181,8 @@ d11_ref:
 
 # ---- 파일 / 토픽
 files:
-  relay_d11: '~/.ros/layout_tray.yaml'    # D11 트레이 자세 파일 (n: 카메라 먼저 볼 곳, j: 놓을 곳)
-  layout_dir: '~/.ros'                    # layout_*.yaml 폴더 (--layout-poses)
+  relay_d11: '~/final_project_ws/layouts/current/layout_tray.yaml' # D11 트레이 자세 파일 (n: 카메라 먼저 볼 곳, j: 놓을 곳)
+  layout_dir: '~/final_project_ws/layouts/current' # layout_*.yaml 폴더 (--layout-poses)
   relay_urdf: ''                          # robot_state_publisher가 없을 때 relay IK용 URDF
   save: '~/.ros/tray_handle_last.yaml'    # 감지 결과 저장 파일 (--replay용, 빈 값 = 끔)
   bot_save: '~/.ros/turtlebot_last.yaml'  # TurtleBot 감지 저장 파일

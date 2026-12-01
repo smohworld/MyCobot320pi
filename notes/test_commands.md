@@ -10,7 +10,7 @@
 | 항목 | 내용 |
 |---|---|
 | 트레이 종류 | 선반 트레이(15×10 cm, 손잡이 윗면 78 mm)만 씀. 11-30 테스트 트레이 옵션 `--tray-type` 삭제 |
-| 장면 기본값 | 책상 = layout 값(edge_y −0.506), **선반 없음**, 베이스 뒤 Pi 포트 케이블(랜/파워) 포함 |
+| 장면 기본값 | 12-01부터 `tray_handle_pick`은 `--scene-args` 없이도 `--layout`(~/final_project_ws/layouts/current/layout.yaml: 책상·버거·**선반 + 랙 보관 트레이**). 선반 없이: `--scene-args=''`, 빈 랙: `--scene-args="--layout --no-rack-trays"`. 베이스 뒤 Pi 포트 케이블 포함 |
 | n / j | 시뮬 확인 끝(11-30: B01~B12 24건, 포크 +-10 mm, D11 +-5 mm). 선반 완성 후 실물: 먼저 `--go` 없이 계획만, 그다음 지켜보며 n 1회 |
 | 코드 바꾼 뒤 | `tray_handle_pick`은 다시 켜야 반영. 드라이버 / RViz 설정은 launch를 다시 켜야 반영 |
 | 시뮬과 실물 동시에 | 같은 PC에서 둘 다 돌리면 섞임 → 시뮬 쪽 **모든 터미널**에서 `export ROS_DOMAIN_ID=77` 먼저 |
@@ -25,13 +25,13 @@
 # 선반 없음 (e / r 기본)
 ros2 launch mycobot_calibration handeye.launch.py connection:=socket ip:=10.42.0.188 camera_device:=2
 
-# 선반 장면 포함 (n / j 용: ~/.ros/layout.yaml 의 선반 + 배치)
+# 선반 장면 포함 (n / j 용: ~/final_project_ws/layouts/current/layout.yaml 의 선반 + 배치)
 ros2 launch mycobot_calibration handeye.launch.py connection:=socket ip:=10.42.0.188 camera_device:=2 \
   scene_args:=--layout
 
 # 선반 없이 layout 파일 배치만 (책상 위치는 기본값과 같음, 고정 버거 모델 포함)
 ros2 launch mycobot_calibration handeye.launch.py connection:=socket ip:=10.42.0.188 camera_device:=2 \
-  scene_args:="--layout $HOME/.ros/layout_noshelf.yaml"
+  scene_args:="--layout $HOME/final_project_ws/layouts/current/layout_noshelf.yaml"
 ```
 
 ### 1-2. e / r (선반 없음)
@@ -51,7 +51,7 @@ ros2 run mycobot_tasks tray_handle_pick --go --real --auto     # 자동
 ### 1-3. n / j (선반 트레이, 선반 장면) — 시뮬 확인 후에만
 ```bash
 # launch는 1-1의 "선반 장면 포함"
-ros2 run mycobot_tasks tray_handle_pick --go --real --scene-args=--layout
+ros2 run mycobot_tasks tray_handle_pick --go --real       # 장면 = layout (기본)
 ```
 - `relay_pull_r`(선반에서 꺼낸 트레이를 베이스 쪽으로 당기는 반지름)은 기본값 0.20 (11-27; 예전 0.16은 베이스까지 3~4 mm).
 
@@ -74,7 +74,7 @@ export ROS_DOMAIN_ID=77
 
 ### 2-1. launch
 ```bash
-# 선반 있음 (layout 노드 자동: RViz에서 책상/버거/선반/D11 끌어 배치, ~/.ros/layout.yaml)
+# 선반 있음 (layout 노드 자동: RViz에서 책상/버거/선반/D11 끌어 배치, ~/final_project_ws/layouts/current/layout.yaml)
 ros2 launch mycobot_calibration handeye.launch.py sim:=true
 
 # 선반 없음 (실물 기본 장면과 같음)
@@ -82,10 +82,10 @@ ros2 launch mycobot_calibration handeye.launch.py sim:=true layout:=false
 
 # 선반 없음 + layout 파일의 버거 위치 고정 모델 (README 12.5 방식)
 ros2 launch mycobot_calibration handeye.launch.py sim:=true layout:=false \
-  scene_args:="--layout $HOME/.ros/layout_noshelf.yaml"
+  scene_args:="--layout $HOME/final_project_ws/layouts/current/layout_noshelf.yaml"
 # 이 경우 RViz에서 버거/트레이를 끌고 싶으면 (선반 없는 파일로)
-ros2 run mycobot_tasks layout --file $HOME/.ros/layout_noshelf.yaml --tray-height 0.072 \
-  --scene-args="--layout $HOME/.ros/layout_noshelf.yaml"
+ros2 run mycobot_tasks layout --file $HOME/final_project_ws/layouts/current/layout_noshelf.yaml --tray-height 0.072 \
+  --scene-args="--layout $HOME/final_project_ws/layouts/current/layout_noshelf.yaml"
 ```
 
 ### 2-2. e / r (시뮬)
@@ -101,14 +101,14 @@ ros2 run mycobot_tasks tray_handle_pick --layout-poses --auto --no-show --do bot
 ros2 run mycobot_tasks tray_handle_pick --layout-poses --auto --no-show --do deskbot \
   --relay-desk=-0.217,-0.187,-174
 ```
-- `--scene-args=--layout`을 붙이면 선반이 장면에 들어감 (e / r 경로가 막힐 수 있음).
+- 12-01부터 선반이 기본으로 장면에 들어감 (시뮬 e / r / n 모두 계획 OK). 선반 없이 하려면 `--scene-args=''`.
 
 ### 2-3. n / j (시뮬, 선반 장면)
 ```bash
 ros2 launch mycobot_calibration handeye.launch.py sim:=true            # 선반 있는 launch
-ros2 run mycobot_tasks tray_handle_pick --layout-poses --scene-args=--layout --go
+ros2 run mycobot_tasks tray_handle_pick --layout-poses --go
 # 계획만
-ros2 run mycobot_tasks tray_handle_pick --layout-poses --scene-args=--layout \
+ros2 run mycobot_tasks tray_handle_pick --layout-poses \
   --auto --no-show --do d11bot      # n   (j = --do botd11)
 ```
 

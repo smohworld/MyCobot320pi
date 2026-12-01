@@ -300,8 +300,8 @@ def main():
     G('--no-scene', dest='scene', action='store_false',
       help="don't load place_scene; use the old 1.5 x 1.5 m table box at --table-z instead")
     G('--scene-args',
-      help='place_scene options as one string, e.g. "--with-bot --bot 0.02,-0.40" or '
-           '"--edge-points 0.05,-0.262,0.25,-0.245"')
+      help='place_scene options as one string (default "--layout": the layout file, shelf '
+           'and stored trays included; "" = desk only), e.g. "--layout --no-rack-trays"')
     G('--table-z', type=float,
       help='z of the surface the tray stands on, base frame [m] (default: the shelf region z '
            'from regions.yaml, else the desk top -0.007; below the desk e.g. the floor -0.306 '
@@ -377,7 +377,7 @@ def main():
            'surface are normal (not collisions) [m]; covers the shelf margin (1 cm) + the '
            'tray clearance (--relay-plan-pad)')
     G('--relay-rack-pad', type=float,
-      help='n / j: the held tray this far from the shelf rack (shelf_rack only; the fork '
+      help='n / j: the held tray this far from the shelf rack (shelf_rack + stored trays; the fork '
            'it stands on is not affected) [m] (sim 11-27: 1 deg servo error hit the rack on '
            'the carry out of the shelf) (0 = off)')
     G('--relay-grid-lazy', type=lambda t: t.strip().lower() in ('1', 'true', 'yes', 'on'),

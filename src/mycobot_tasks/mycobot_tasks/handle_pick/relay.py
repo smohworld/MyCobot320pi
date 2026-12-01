@@ -43,7 +43,7 @@ TMP_ID = 'relay_tray_plan'
 BASE_PAD_ID = 'relay_tray_basepad'   # the held tray grown by --relay-base-pad (_contacts)
 BASE_PARTS = {'base', 'link1', 'robot_mount'}   # only these count against BASE_PAD_ID
 RACK_PAD_ID = 'relay_tray_rackpad'   # the held tray grown by --relay-rack-pad (_contacts)
-RACK_PARTS = {'shelf_rack'}          # only these count against RACK_PAD_ID
+RACK_PARTS = {'shelf_rack', 'shelf_stored'}   # only these count against RACK_PAD_ID (+ stored trays)
 # the clearance copies of the held tray: (object id, option, parts that count, label)
 PAD_COPIES = ((BASE_PAD_ID, 'relay_base_pad', BASE_PARTS, 'base pad'),
               (RACK_PAD_ID, 'relay_rack_pad', RACK_PARTS, 'rack pad'))
@@ -581,7 +581,7 @@ class RelayMixin:
 
     def _rack_near(self, q, pad):
         """The held tray grown by pad touches the shelf rack at q (a clearance probe, not a
-        collision: only the RACK_PAD_ID copy, only shelf_rack counts)."""
+        collision: only the RACK_PAD_ID copy, only RACK_PARTS count)."""
         from moveit_msgs.msg import RobotState
         from moveit_msgs.srv import GetStateValidity
         from sensor_msgs.msg import JointState
@@ -1853,7 +1853,8 @@ class RelayMixin:
     def _relay_key(self, *poses):
         """Cache key: the poses (1 mm / 0.5 deg) + scene + relay options."""
         a = self.args
-        lay = os.path.expanduser('~/.ros/layout.yaml')
+        from mycobot_tasks import place_scene as ps
+        lay = os.path.expanduser(ps.LAYOUT)
         return (tuple(np.round(np.concatenate([p['h'] for p in poses]) * 1000)),
                 tuple(round(math.degrees(p['lr']) * 2) for p in poses),
                 a.scene_args, tuple(self.bot_extra), tuple(getattr(self, 'd11_extra', [])),
@@ -2148,7 +2149,8 @@ class RelayMixin:
         self._desk_geo = self._desk()
         self.relay_clear()
         a = self.args
-        lay = os.path.expanduser('~/.ros/layout.yaml')
+        from mycobot_tasks import place_scene as ps
+        lay = os.path.expanduser(ps.LAYOUT)
         key = (tuple(np.round(np.r_[d11['h'], bot['h']] * 1000)),
                round(math.degrees(d11['lr']) * 2), round(math.degrees(bot['lr']) * 2),
                a.scene_args, tuple(self.bot_extra), tuple(getattr(self, 'd11_extra', [])),

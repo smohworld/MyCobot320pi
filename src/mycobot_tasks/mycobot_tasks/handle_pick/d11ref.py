@@ -265,7 +265,8 @@ class D11RefMixin:
         """After a registration: the layout fork height (layout.yaml fork_top, used by the
         planning scene on the real robot too) that matches the measured D11 height."""
         import yaml
-        path = os.path.expanduser('~/.ros/layout.yaml')
+        from mycobot_tasks import place_scene as ps
+        path = os.path.expanduser(ps.LAYOUT)
         try:
             with open(path) as f:
                 ft = float(yaml.safe_load(f)['fork_top'])

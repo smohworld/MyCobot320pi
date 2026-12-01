@@ -1,6 +1,6 @@
 """Layout simulation in RViz: drag the desk (where the robot sits on it), the TurtleBot3 Burger
 (its box) and the SISYPHUS shelf robot, move the shelf axes, and see the planning scene
-follow. Saved to ~/.ros/layout.yaml (place_scene --layout reads it).
+follow. Saved to ~/final_project_ws/layouts/current/layout.yaml ($LAYOUT_DIR) (place_scene --layout reads it).
 
   ros2 launch mycobot_calibration handeye.launch.py sim:=true scene_args:="--layout"
   ros2 run mycobot_tasks layout          # RViz: InteractiveMarkers display, namespace /layout,
@@ -35,15 +35,15 @@ bot region on the TurtleBot box, sizes kept (--no-sync-regions = off; the file b
 first change is kept as regions.yaml.bak-before-layout).
 
 Every change also writes the files for a planned run with the real planner (simulation):
-  ~/.ros/layout_tray.yaml      tray on D11 (handle top = fork top + --tray-height)
-  ~/.ros/layout_tray_bot.yaml  tray in the TurtleBot box
-  ~/.ros/layout_bot.yaml       TurtleBot marker (box floor centre)
-  ~/.ros/layout_regions.yaml   shelf region = D11 (z = fork top), bot region = the box
+  ~/final_project_ws/layouts/current/layout_tray.yaml      tray on D11 (handle top = fork top + --tray-height)
+  ~/final_project_ws/layouts/current/layout_tray_bot.yaml  tray in the TurtleBot box
+  ~/final_project_ws/layouts/current/layout_bot.yaml       TurtleBot marker (box floor centre)
+  ~/final_project_ws/layouts/current/layout_regions.yaml   shelf region = D11 (z = fork top), bot region = the box
 D11 -> TurtleBot (m):
-  ros2 run mycobot_tasks tray_handle_pick --replay ~/.ros/layout_tray.yaml \\
-      --bot-save ~/.ros/layout_bot.yaml --regions ~/.ros/layout_regions.yaml \\
+  ros2 run mycobot_tasks tray_handle_pick --replay ~/final_project_ws/layouts/current/layout_tray.yaml \\
+      --bot-save ~/final_project_ws/layouts/current/layout_bot.yaml --regions ~/final_project_ws/layouts/current/layout_regions.yaml \\
       --scene-args=--layout --go --place-at bot --place-z auto --place-yaw bot
-TurtleBot -> D11 (k): the same with --replay ~/.ros/layout_tray_bot.yaml
+TurtleBot -> D11 (k): the same with --replay ~/final_project_ws/layouts/current/layout_tray_bot.yaml
 Restart tray_handle_pick after moving things (it reads the files at start).
 """
 import argparse
@@ -57,8 +57,7 @@ import yaml
 from mycobot_tasks import place_scene as ps
 
 PRESETS = os.environ.get('LAYOUTS_DIR', '~/final_project_ws/layouts')   # saved layouts <name>.yaml
-FILES = dict(tray='~/.ros/layout_tray.yaml', tray_bot='~/.ros/layout_tray_bot.yaml',
-             bot='~/.ros/layout_bot.yaml', regions='~/.ros/layout_regions.yaml')
+FILES = {k: f'{ps.LAYOUT_DIR}/layout_{k}.yaml' for k in ('tray', 'tray_bot', 'bot', 'regions')}
 D11_Y = (287.0 + 427.0) / 2 / 1000           # D11 centre, shelf Y with the fork in [m]
 PLATE_C = (0.300, 0.225)                     # base plate centre, shelf frame [m]
 FORK_Y = (0.0, 0.16)

@@ -14,7 +14,7 @@ Planning scene: mycobot_tasks place_scene (desk + floor) is applied at start (sc
 to skip; scene_args:="--with-bot --bot 0.02,-0.40" for its options).
 Regions: mycobot_tasks regions runs too (RViz shelf / TurtleBot boxes; regions:=false to skip).
 Layout: with sim:=true mycobot_tasks layout runs too (RViz handles: robot direction, desk,
-TurtleBot, shelf, D11; ~/.ros/layout.yaml) and place_scene gets --layout; layout:=true / false
+TurtleBot, shelf, D11; ~/final_project_ws/layouts/current/layout.yaml) and place_scene gets --layout; layout:=true / false
 to force it on / off (on the real robot it puts the simulated shelf into the planning scene).
 then
   ros2 service call /handeye_calibrator/plan std_srvs/srv/Trigger   # preview in RViz

@@ -60,7 +60,7 @@ when they start -> run this again afterwards.
   ros2 run mycobot_tasks place_scene --with-shelf --shelf-points 0.12,-0.36,0.40,-0.37 \
       --shelf-x -0.097 --fork-top 0.254 --print              # shelf: check the numbers first
   ros2 run mycobot_tasks place_scene --with-shelf --shelf 0.12,-0.36,-2 --fork-top 0.254
-  ros2 run mycobot_tasks place_scene --layout                # placement from ~/.ros/layout.yaml
+  ros2 run mycobot_tasks place_scene --layout                # placement from ~/final_project_ws/layouts/current/layout.yaml
   ros2 run mycobot_tasks place_scene --clear                 # remove everything added here
   ros2 run mycobot_tasks place_scene --print                 # numbers only, no ROS
 """
@@ -742,9 +742,10 @@ def make_parser():
     s.add_argument('--rack-dy', type=float, default=0.0,
                    help='rack (shelf_rack + stored trays) moved this far back from the mast '
                         '(shelf +Y) [m]; the guide model = 0 (mast end -> rack front 198 mm)')
-    s.add_argument('--rack-trays', action='store_true',
+    s.add_argument('--rack-trays', action=argparse.BooleanOptionalAction, default=True,
                    help='a tray in every storage cell of the rack (all but the L1 left hand-over '
-                        'cell) as collision objects: the shelf full')
+                        'cell) as collision objects: the shelf full (default since 12-01; '
+                        '--no-rack-trays = empty rack)')
     s.add_argument('--rack-tray-out', type=float, default=0.0,
                    help='--rack-trays: their front edge this far out of the rack front toward '
                         'the robot [m] (0 = flush with the rack front)')
@@ -767,7 +768,11 @@ def make_parser():
     return a
 
 
-LAYOUT = '~/.ros/layout.yaml'
+import os as _os
+# the working layout files (layout.yaml + the layout_*.yaml exports) live in the workspace,
+# not in ~/.ros (user 2026-12-01); LAYOUT_DIR overrides. Saved presets: the folder above.
+LAYOUT_DIR = _os.environ.get('LAYOUT_DIR', '~/final_project_ws/layouts/current')
+LAYOUT = LAYOUT_DIR + '/layout.yaml'
 # keys of the layout file (ros2 run mycobot_tasks layout) = place_scene option dests
 LAYOUT_KEYS = ('desk_x', 'edge_y', 'robot_yaw', 'bot', 'with_bot', 'shelf', 'with_shelf',
                'shelf_x', 'fork_top', 'fork_y')
